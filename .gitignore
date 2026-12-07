@@ -2,6 +2,7 @@
 .env.local
 .env
 .env.*.local
+.env.example
 
 # Dokumen sumber — lokal saja, tidak ditampilkan di GitHub
 docs/
