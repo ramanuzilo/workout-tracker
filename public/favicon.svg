@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="EVOLTRA">
+  <rect width="64" height="64" rx="14" fill="#111827" />
+  <path
+    d="M18 44V20h22v5H24v5h13v5H24v9z"
+    fill="#ffffff"
+  />
+  <path d="M44 20h4v24h-4z" fill="#22c55e" />
+</svg>
