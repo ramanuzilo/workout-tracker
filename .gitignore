@@ -3,6 +3,9 @@
 .env
 .env.*.local
 
+# Dokumen sumber — lokal saja, tidak ditampilkan di GitHub
+docs/
+
 # Dependency
 node_modules/
 
