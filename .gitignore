@@ -1,20 +1,38 @@
-# Dependencies
-node_modules/
-
-# Environment variables
-.env
+# Environment
 .env.local
+.env
 .env.*.local
+
+# Dependency
+node_modules/
 
 # Build output
 dist/
+dist-ssr/
+*.local
 
-# Logs
+# Log
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
+yarn-error.log*
 pnpm-debug.log*
 
-# OS files
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
 .DS_Store
-Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Supabase lokal
+supabase/.temp/
+supabase/.branches/
+
+# Test
+coverage/
