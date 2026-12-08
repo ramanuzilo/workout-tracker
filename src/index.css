@@ -1,41 +1,96 @@
-/* Base styles — token warna lengkap diimplementasikan pada T1-02. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-html,
-body,
-#root {
-  height: 100%;
+/* ============================================================
+   Design tokens — UI_UX_SPEC §2.3, TECH_SPEC §9.7
+   Tema terang di :root, tema gelap di [data-theme='dark'].
+   Hue yang sama dipertahankan; gelap adalah versi redup, bukan inversi.
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  --color-bg: #f5f3ec;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-border: #b9b8b0;
+  --color-border-strong: #7a7a72;
+  --color-text: #20231f;
+  --color-text-muted: #353b34;
+  --color-primary: #353b34;
+  --color-on-primary: #ffffff;
+  --color-primary-hover: #20231f;
+  --color-primary-soft: #d6e6c5;
+  --color-success: #647d54;
+  --color-danger: #9e3f38;
+  --color-on-danger: #ffffff;
+  --color-danger-soft: #f4deda;
+  --color-warning: #7a5626;
+  --color-warning-soft: #f4ebd8;
+  --color-focus: #353b34;
+  --color-overlay: rgba(15, 23, 42, 0.35);
+  --color-chart-grid: #d9d7cf;
 }
 
-body {
-  margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #141813;
+  --color-surface: #1e241c;
+  --color-surface-raised: #252c23;
+  --color-border: #4e5a47;
+  --color-border-strong: #75856b;
+  --color-text: #ecefe7;
+  --color-text-muted: #b7beaf;
+  --color-primary: #c9dcb4;
+  --color-on-primary: #1a1f17;
+  --color-primary-hover: #dbe9cb;
+  --color-primary-soft: #303b2a;
+  --color-success: #9dbb86;
+  --color-danger: #e48d85;
+  --color-on-danger: #2a1513;
+  --color-danger-soft: #402725;
+  --color-warning: #d6b173;
+  --color-warning-soft: #3d321f;
+  --color-focus: #c9dcb4;
+  --color-overlay: rgba(0, 0, 0, 0.65);
+  --color-chart-grid: #3b4633;
 }
 
-.app-shell {
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 1.5rem;
-  text-align: center;
-}
+@layer base {
+  html {
+    font-family: theme('fontFamily.sans');
+    -webkit-text-size-adjust: 100%;
+  }
 
-.wordmark {
-  margin: 0;
-  font-size: clamp(2rem, 8vw, 3rem);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-.tagline {
-  margin: 0;
-  opacity: 0.7;
+  /* Ring fokus 2 px (UI_UX §2.3) — konsisten di kedua tema. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Angka set/volume/chart selalu tabular (UI_UX §2.3).
+     Pakai utility Tailwind `tabular-nums` di komponen. */
+
+  /* Hormati prefers-reduced-motion (UI_UX §2.6, §12.11). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
