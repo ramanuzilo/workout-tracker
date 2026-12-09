@@ -58,6 +58,43 @@
   --color-chart-grid: #3b4633;
 }
 
+/* ============================================================
+   Animasi overlay & toast (UI_UX_SPEC.md §2.6).
+   Dipakai lewat utility arbitrary Tailwind (animate-[...]).
+   Otomatis dipotong oleh blok prefers-reduced-motion di bawah.
+   ============================================================ */
+
+@keyframes evoltra-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes evoltra-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes evoltra-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @layer base {
   html {
     font-family: theme('fontFamily.sans');
