@@ -14,6 +14,8 @@
 // - error: warna danger, ikon kecil, role="alert", aria-describedby
 // - input w-full + box-border, anti-overflow 360 px (§9.2)
 // - text-base (16 px) agar iOS tidak zoom otomatis
+// - `suffix` menaruh elemen (mis. tombol lihat password) di dalam
+//   kotak kanan; tingginya mengikuti input sehingga tetap ≥ 44 px
 //
 // Atribut per jenis field (§9.3: inputMode, pattern, maxLength,
 // autoComplete, type="date", ...) menjadi tanggung jawab call site —
@@ -119,10 +121,16 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   optional?: boolean
   helper?: string
   error?: string
+  /**
+   * Elemen di ujung kanan input (di dalam kotak), mis. tombol lihat/
+   * sembunyikan password. Tinggi mengikuti tinggi input sehingga target
+   * sentuh ikut minimal 44 px; input otomatis diberi padding kanan.
+   */
+  suffix?: ReactNode
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, optional, helper, error, id, className, required, ...rest },
+  { label, optional, helper, error, id, className, required, suffix, ...rest },
   ref,
 ) {
   const autoId = useId()
@@ -131,6 +139,18 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   const errorId = `${inputId}-error`
   const hasError = Boolean(error)
   const hasHelper = Boolean(helper)
+
+  const isiInput = (
+    <input
+      ref={ref}
+      id={inputId}
+      required={required}
+      aria-invalid={hasError || undefined}
+      aria-describedby={describedBy(helperId, errorId, hasHelper, hasError)}
+      className={[FIELD_CLASSES, suffix ? 'pr-12' : '', className].filter(Boolean).join(' ')}
+      {...rest}
+    />
+  )
 
   return (
     <FieldWrapper
@@ -143,15 +163,16 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       helperId={helperId}
       errorId={errorId}
     >
-      <input
-        ref={ref}
-        id={inputId}
-        required={required}
-        aria-invalid={hasError || undefined}
-        aria-describedby={describedBy(helperId, errorId, hasHelper, hasError)}
-        className={[FIELD_CLASSES, className].filter(Boolean).join(' ')}
-        {...rest}
-      />
+      {suffix ? (
+        <div className="relative">
+          {isiInput}
+          <span className="absolute inset-y-0 right-0 flex w-11 items-center justify-center">
+            {suffix}
+          </span>
+        </div>
+      ) : (
+        isiInput
+      )}
     </FieldWrapper>
   )
 })

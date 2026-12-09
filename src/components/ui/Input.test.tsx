@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Input, Textarea } from './Input'
 
 describe('Input — label §7.3', () => {
@@ -109,6 +109,41 @@ describe('Input — anti-overflow §9.2', () => {
   it('kontainer memakai min-w-0 agar tidak meluber di flex 360 px', () => {
     const { container } = render(<Input label="Nama workout" />)
     expect(container.firstElementChild?.className).toContain('min-w-0')
+  })
+})
+
+describe('Input — suffix (tombol lihat password §6.1)', () => {
+  it('suffix dirender di dalam kotak input dan interaktif', async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    render(
+      <Input
+        label="Password"
+        type="password"
+        suffix={
+          <button type="button" aria-label="Tampilkan password" onClick={onToggle}>
+            Lihat
+          </button>
+        }
+      />,
+    )
+
+    const tombol = screen.getByRole('button', { name: 'Tampilkan password' })
+    await user.click(tombol)
+
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    // Tombol suffix bukan bagian dari label/aria-describedby input.
+    expect(screen.getByLabelText('Password').tagName).toBe('INPUT')
+  })
+
+  it('input diberi padding kanan agar teks tidak tertimpa suffix', () => {
+    render(<Input label="Password" suffix={<span aria-hidden="true">•</span>} />)
+    expect(screen.getByLabelText('Password').className).toContain('pr-12')
+  })
+
+  it('tanpa suffix, padding kanan standar (pr-12 tidak ada)', () => {
+    render(<Input label="Password" />)
+    expect(screen.getByLabelText('Password').className).not.toContain('pr-12')
   })
 })
 
