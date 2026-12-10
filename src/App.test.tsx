@@ -32,8 +32,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 import App from './App'
-
-const SESI = { access_token: 'token-uji', user: { id: 'u1', email: 'budi@contoh.com' } }
+import { SESI } from '@/test/fixtures'
 
 /** Buka aplikasi pada route hash tertentu (meniru buka/refresh URL). */
 function buka(hash: string) {
