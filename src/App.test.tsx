@@ -77,7 +77,9 @@ describe('App — route dengan session', () => {
     buka('#/history')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'History' })).toBeTruthy()
-    expect(screen.queryByText('EVOLTRA')).toBeNull()
+    // Halaman Auth memakai h1 EVOLTRA; wordmark di TopNav adalah link,
+    // jadi heading EVOLTRA hanya boleh muncul di /login.
+    expect(screen.queryByRole('heading', { level: 1, name: 'EVOLTRA' })).toBeNull()
     expect(window.location.hash).toBe('#/history')
   })
 
@@ -233,4 +235,58 @@ describe('App — refresh pada route hash tidak menghasilkan 404', () => {
       expect(screen.queryByRole('heading', { name: 'Halaman tidak ditemukan' })).toBeNull()
     },
   )
+})
+
+describe('App — navigasi shell (T1-17, §3.3/§8.2)', () => {
+  const adaTop = () => document.querySelector('[data-testid="top-nav"]') !== null
+  const adaBottom = () => document.querySelector('[data-testid="bottom-nav"]') !== null
+
+  it.each(['#/', '#/history', '#/progress', '#/profile', '#/exercises', '#/workout/sesi-1'])(
+    'route shell %s → TopNav + BottomNav tampil',
+    async (hash) => {
+      h.getSession.mockResolvedValue({ data: { session: SESI } })
+
+      buka(hash)
+
+      await screen.findByRole('heading', { level: 1 })
+      expect(adaTop()).toBe(true)
+      expect(adaBottom()).toBe(true)
+    },
+  )
+
+  it('editor mode fokus → TANPA nav (D3)', async () => {
+    h.getSession.mockResolvedValue({ data: { session: SESI } })
+
+    buka('#/workout/new')
+
+    await screen.findByRole('heading', { level: 1, name: 'Workout Baru' })
+    expect(adaTop()).toBe(false)
+    expect(adaBottom()).toBe(false)
+  })
+
+  it('halaman Auth → TANPA nav (§3.3)', async () => {
+    buka('#/login')
+
+    await screen.findByRole('heading', { level: 1, name: 'EVOLTRA' })
+    expect(adaTop()).toBe(false)
+    expect(adaBottom()).toBe(false)
+  })
+
+  it('NotFound dengan session → memakai AppShell + nav (§6.10)', async () => {
+    h.getSession.mockResolvedValue({ data: { session: SESI } })
+
+    buka('#/halaman-yang-tidak-ada')
+
+    await screen.findByRole('heading', { level: 1, name: 'Halaman tidak ditemukan' })
+    expect(adaTop()).toBe(true)
+    expect(adaBottom()).toBe(true)
+  })
+
+  it('NotFound tanpa session → TANPA nav (§6.10)', async () => {
+    buka('#/halaman-yang-tidak-ada')
+
+    await screen.findByRole('heading', { level: 1, name: 'Halaman tidak ditemukan' })
+    expect(adaTop()).toBe(false)
+    expect(adaBottom()).toBe(false)
+  })
 })
