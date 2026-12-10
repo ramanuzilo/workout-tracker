@@ -5,14 +5,16 @@
 // - mobile saja (< 768 px); desktop memakai TopNav (§3.3)
 // - tinggi 64 px (§3.3: 56–64 px) + safe-area bawah (§5.6)
 // - latar --color-surface-raised, border atas (§5.1)
-// - item tengah Workout: tepat di tengah, terangkat 8 px
-//   (§3.2: 8–12 px), latar --color-primary, teks --color-on-primary,
-//   area sentuh 48×48 px, sedikit lebih besar dari item lain;
-//   ikon plus (revisi T1-17: tanpa barbel)
+// - item tengah Workout: tepat di tengah, SEJAJAR dengan tab lain
+//   (revisi keputusan user: tanpa terangkat), bentuk rounded
+//   rectangle ±56×48 px (sedikit lebih besar dari tab 44×44),
+//   latar --color-primary, teks --color-on-primary, ikon plus
+//   (revisi T1-17: tanpa barbel)
 // - REVISI (keputusan user): tanpa label teks — ikon saja;
 //   nama item tetap terbaca screen reader lewat aria-label (§12.5)
-// - highlight aktif berukuran TETAP (pill h-11 w-11; tengah 48×48)
-//   agar tidak "loncat" mengikuti lebar konten saat ganti tab
+// - highlight aktif berukuran TETAP (pill h-11 w-11; tengah rounded
+//   rectangle h-12 w-14) agar tidak "loncat" mengikuti lebar konten
+//   saat ganti tab
 // - item aktif: --color-primary + indikator bentuk (pill),
 //   bukan warna saja (§3.2, §12.6) + aria-current="page"
 // - tanpa FAB terpisah (§3.3) — aksi Workout HANYA di sini (mobile)
@@ -44,15 +46,16 @@ export function BottomNav() {
                 aria-label={item.label}
                 aria-current={aktif ? 'page' : undefined}
                 className={[
-                  'flex items-center justify-center rounded-full transition-colors',
+                  'flex items-center justify-center transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised',
                   tengah
-                    ? // Aksi tengah: terangkat 8 px, 48×48, primary (§3.2).
-                      '-translate-y-2 h-12 w-12 bg-primary text-on-primary shadow-raised'
+                    ? // Aksi tengah: sejajar (tanpa translate), rounded
+                      // rectangle 56×48 — sedikit lebih besar dari tab.
+                      'h-12 w-14 rounded-2xl bg-primary text-on-primary shadow-raised'
                     : // Ukuran tetap 44×44 (min touch §12.7) → highlight
                       // seragam, tidak mengikuti lebar konten.
                       [
-                        'h-11 w-11',
+                        'h-11 w-11 rounded-full',
                         aktif ? 'bg-primary-soft text-primary' : 'text-ink-muted',
                       ].join(' '),
                 ].join(' ')}

@@ -84,15 +84,17 @@ describe('BottomNav — active state §3.2 (path, bukan tujuan)', () => {
 })
 
 describe('BottomNav — aksi tengah Workout (§3.2)', () => {
-  it('mempunyai kelas aksi tengah: primary + terangkat 8 px + area sentuh 48 px', () => {
+  it('mempunyai kelas aksi tengah: primary + sejajar + rounded rectangle 56×48', () => {
     renderNav('/')
     const tombol = screen.getByRole('link', { name: 'Workout' })
     const kelas = tombol.className
     expect(kelas).toContain('bg-primary') // latar --color-primary
     expect(kelas).toContain('text-on-primary') // teks --color-on-primary
-    expect(kelas).toContain('-translate-y-2') // terangkat 8 px (§3.2: 8–12 px)
-    expect(kelas).toContain('h-12') // 48×48 (sedikit lebih besar)
-    expect(kelas).toContain('w-12')
+    expect(kelas).not.toContain('-translate-y-2') // sejajar, bukan terangkat
+    expect(kelas).toContain('rounded-2xl') // bentuk rounded rectangle
+    expect(kelas).toContain('h-12') // 48 px tinggi
+    expect(kelas).toContain('w-14') // 56 px lebar — sedikit lebih besar
+    expect(kelas).not.toContain('rounded-full') // bukan lingkaran
   })
 
   it('ikon aksi tengah = plus garis, bukan barbel (revisi T1-17)', () => {
