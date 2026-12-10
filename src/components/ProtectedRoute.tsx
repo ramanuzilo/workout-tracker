@@ -20,7 +20,7 @@ function RuteMemuat() {
   return (
     <div
       data-testid="rute-memuat"
-      className="mx-auto w-full max-w-3xl px-4 pt-[calc(env(safe-area-inset-top)+1rem)]"
+      className="mx-auto w-full max-w-5xl px-4 pt-[calc(env(safe-area-inset-top)+1rem)]"
     >
       <SkeletonList loading />
     </div>

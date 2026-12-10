@@ -21,13 +21,22 @@ describe('BottomNav — struktur (§3.2)', () => {
     expect(screen.getByRole('navigation', { name: 'Navigasi utama' })).toBeTruthy()
   })
 
-  it('urutan & label sesuai §3.2: Dashboard, History, Workout, Progress, Profile', () => {
+  it('urutan & aria-label sesuai §3.2: Dashboard, History, Workout, Progress, Profile', () => {
     renderNav('/')
     const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
     const labels = within(nav)
       .getAllByRole('link')
-      .map((a) => a.textContent)
+      .map((a) => a.getAttribute('aria-label'))
     expect(labels).toEqual(['Dashboard', 'History', 'Workout', 'Progress', 'Profile'])
+  })
+
+  it('ikon saja tanpa label teks — nama item tetap terbaca via aria-label (revisi)', () => {
+    renderNav('/')
+    const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
+    for (const link of within(nav).getAllByRole('link')) {
+      expect(link.textContent).toBe('') // tidak ada teks label
+      expect(link.getAttribute('aria-label')).toBeTruthy() // tetap terbaca SR
+    }
   })
 
   it('setiap item memakai ikon aria-hidden (ikon dekoratif §12.5)', () => {
@@ -75,15 +84,15 @@ describe('BottomNav — active state §3.2 (path, bukan tujuan)', () => {
 })
 
 describe('BottomNav — aksi tengah Workout (§3.2)', () => {
-  it('mempunyai kelas aksi tengah: primary + terangkat 8 px + area sentuh ≥ 48 px', () => {
+  it('mempunyai kelas aksi tengah: primary + terangkat 8 px + area sentuh 48 px', () => {
     renderNav('/')
     const tombol = screen.getByRole('link', { name: 'Workout' })
     const kelas = tombol.className
     expect(kelas).toContain('bg-primary') // latar --color-primary
     expect(kelas).toContain('text-on-primary') // teks --color-on-primary
     expect(kelas).toContain('-translate-y-2') // terangkat 8 px (§3.2: 8–12 px)
-    expect(kelas).toContain('min-h-[48px]') // area sentuh ≥ 48×48
-    expect(kelas).toContain('min-w-[48px]')
+    expect(kelas).toContain('h-12') // 48×48 (sedikit lebih besar)
+    expect(kelas).toContain('w-12')
   })
 
   it('ikon aksi tengah = plus garis, bukan barbel (revisi T1-17)', () => {
@@ -93,5 +102,28 @@ describe('BottomNav — aksi tengah Workout (§3.2)', () => {
     // Barbel memakai <rect>; plus hanya dua garis (path).
     expect(svg?.querySelectorAll('rect').length).toBe(0)
     expect(svg?.querySelectorAll('path').length).toBe(2)
+  })
+})
+
+describe('BottomNav — highlight seragam (revisi: ikon saja)', () => {
+  it('semua item non-tengah memakai pill berukuran tetap 44×44', () => {
+    renderNav('/')
+    for (const nama of ['Dashboard', 'History', 'Progress', 'Profile']) {
+      const kelas = screen.getByRole('link', { name: nama }).className
+      expect(kelas).toContain('h-11')
+      expect(kelas).toContain('w-11')
+      expect(kelas).toContain('rounded-full')
+    }
+  })
+
+  it('ukuran pill aktif == pill pasif (highlight tidak loncat saat ganti tab)', () => {
+    renderNav('/') // Dashboard aktif, History pasif
+    const ukuran = (nama: string) => {
+      const kelas = screen.getByRole('link', { name: nama }).className
+      return ['h-11', 'w-11', 'rounded-full'].map((k) => kelas.includes(k))
+    }
+    expect(ukuran('Dashboard')).toEqual(ukuran('History'))
+    expect(screen.getByRole('link', { name: 'Dashboard' }).className).toContain('bg-primary-soft')
+    expect(screen.getByRole('link', { name: 'History' }).className).not.toContain('bg-primary-soft')
   })
 })

@@ -1,13 +1,13 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { checkEnv } from '@/lib/env'
-import ConfigErrorScreen from '@/components/ui/ConfigErrorScreen'
-import '@/index.css'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { checkEnv } from "@/lib/env";
+import ConfigErrorScreen from "@/components/ui/ConfigErrorScreen";
+import "@/index.css";
 
-const container = document.getElementById('root')
+const container = document.getElementById("root");
 
 if (!container) {
-  throw new Error('Elemen #root tidak ditemukan pada index.html')
+  throw new Error("Elemen #root tidak ditemukan pada index.html");
 }
 
 /**
@@ -18,7 +18,7 @@ if (!container) {
  * layar putih. Bila env tidak lengkap, pengguna malah melihat pesan
  * konfigurasi yang bisa ditindaklanjuti.
  */
-const env = checkEnv()
+const env = checkEnv();
 
 if (!env.ok) {
   createRoot(container).render(
@@ -29,23 +29,23 @@ if (!env.ok) {
         missing={env.missing}
         hint={
           <>
-            Salin <code className="text-ink">.env.example</code> menjadi{' '}
+            Salin <code className="text-ink">.env.example</code> menjadi{" "}
             <code className="text-ink">.env.local</code>, isi kedua nilainya
-            dari dashboard Supabase, lalu jalankan ulang{' '}
+            dari dashboard Supabase, lalu jalankan ulang{" "}
             <code className="text-ink">npm run dev</code>.
           </>
         }
       />
     </StrictMode>,
-  )
+  );
 } else {
-  void import('@/App')
+  void import("@/App")
     .then(({ default: App }) => {
       createRoot(container).render(
         <StrictMode>
           <App />
         </StrictMode>,
-      )
+      );
     })
     .catch(() => {
       // Env valid, jadi penyebabnya bukan konfigurasi — jangan menyalahkan
@@ -57,12 +57,12 @@ if (!env.ok) {
             description="Terjadi masalah saat memuat halaman. Muat ulang halaman; bila masih berlanjut, jalankan npm run dev dan periksa pesan di terminal."
             hint={
               <>
-                Pastikan tidak ada perubahan pada{' '}
+                Pastikan tidak ada perubahan pada{" "}
                 <code className="text-ink">src/</code> yang belum selesai.
               </>
             }
           />
         </StrictMode>,
-      )
-    })
+      );
+    });
 }

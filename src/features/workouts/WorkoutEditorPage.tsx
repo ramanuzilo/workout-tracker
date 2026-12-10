@@ -19,7 +19,7 @@ export function WorkoutEditorPage() {
 
   return (
     <div className="min-h-screen bg-bg pt-[calc(env(safe-area-inset-top)+1rem)]">
-      <div className="mx-auto w-full max-w-3xl px-4">
+      <div className="mx-auto w-full max-w-5xl px-4">
         <header className="mb-4">
           <h1 className="text-xl font-bold text-ink">{judul}</h1>
         </header>

@@ -2,7 +2,9 @@
 // EVOLTRA — AppLayout (TECH_SPEC.md §8.1, §8.2)
 //
 // Kerangka halaman app shell (UI_UX §5.1–5.4):
-// - container `max-w-3xl mx-auto px-4` (§8.2)
+// - container `max-w-5xl mx-auto px-4` (§8.2 — hybrid: shell
+//   fullscreen, konten maksimal 1024 px; keputusan user, revisi
+//   menggantikan max-w-3xl)
 // - safe-area padding atas (notch) dan bawah (home indicator)
 // - padding bawah konten ≥ 96 px agar tidak tertutup BottomNav (§8.2)
 // - TopNav (≥768 px) dan BottomNav (< 768 px) — keduanya hanya ada
@@ -32,7 +34,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
       <main
         id="konten-utama"
-        className="mx-auto w-full max-w-3xl flex-1 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-10"
+        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-10"
       >
         {children ?? <Outlet />}
       </main>

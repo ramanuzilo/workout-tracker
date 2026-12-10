@@ -43,7 +43,7 @@ export function TopNav() {
       data-testid="top-nav"
       className="sticky top-0 z-40 hidden border-b border-line bg-surface md:block"
     >
-      <div className="mx-auto flex h-16 max-w-3xl items-center gap-2 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
         <Link
           to="/"
           className="shrink-0 rounded-control text-lg font-bold tracking-wide text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
