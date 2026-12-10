@@ -9,7 +9,7 @@
 // - judul menyebut keadaan, bukan menyalahkan pengguna (§7.7)
 // - penjelasan menyebut langkah berikutnya (§7.7)
 // - tidak ada ilustrasi besar yang mendorong CTA keluar layar (§11.4)
-// - CTA boleh primary meski ada aksi tengah + Workout (§11.4)
+// - CTA boleh primary meski ada aksi tengah Workout (§11.4)
 // ============================================================
 
 import type { ReactNode } from 'react'

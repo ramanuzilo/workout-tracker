@@ -56,12 +56,12 @@ function IkonDaftar() {
   )
 }
 
-function IkonBarbel() {
+/** Ikon aksi tengah: plus garis (bukan barbel) — keputusan revisi T1-17. */
+function IkonPlus() {
   return (
     <Ikon>
-      <rect x="2.75" y="8.75" width="3.5" height="6.5" rx="1.25" />
-      <rect x="17.75" y="8.75" width="3.5" height="6.5" rx="1.25" />
-      <path d="M6.25 12h11.5" />
+      <path d="M12 5.5v13" />
+      <path d="M5.5 12h13" />
     </Ikon>
   )
 }
@@ -87,10 +87,8 @@ function IkonPengguna() {
 export interface NavItem {
   /** Kunci stabil untuk React. */
   key: string
-  /** Label desktop (§5.2): "Workout" tanpa tanda +. */
+  /** Label tampil — sama di mobile & desktop (revisi T1-17). */
   label: string
-  /** Label mobile (§3.2): "+ Workout"; boleh dipendekkan bila sempit (§11.4). */
-  labelMobile: string
   /** Tujuan klik; item Workout selalu membuka editor baru (§3.2). */
   to: string
   ikon: ReactNode
@@ -102,7 +100,6 @@ export const NAV_ITEMS: NavItem[] = [
   {
     key: 'dashboard',
     label: 'Dashboard',
-    labelMobile: 'Dashboard',
     to: '/',
     ikon: <IkonRumah />,
     aktif: (pathname) => pathname === '/',
@@ -110,23 +107,21 @@ export const NAV_ITEMS: NavItem[] = [
   {
     key: 'history',
     label: 'History',
-    labelMobile: 'History',
     to: '/history',
     ikon: <IkonDaftar />,
     aktif: (pathname) => pathname.startsWith('/history'),
   },
   {
     key: 'workout',
+    // Revisi T1-17: ikon plus + label "Workout" (bukan barbel "+ Workout").
     label: 'Workout',
-    labelMobile: '+ Workout',
     to: '/workout/new',
-    ikon: <IkonBarbel />,
+    ikon: <IkonPlus />,
     aktif: (pathname) => pathname.startsWith('/workout'),
   },
   {
     key: 'progress',
     label: 'Progress',
-    labelMobile: 'Progress',
     to: '/progress',
     ikon: <IkonGrafikNaik />,
     aktif: (pathname) => pathname.startsWith('/progress'),
@@ -134,7 +129,6 @@ export const NAV_ITEMS: NavItem[] = [
   {
     key: 'profile',
     label: 'Profile',
-    labelMobile: 'Profile',
     to: '/profile',
     ikon: <IkonPengguna />,
     aktif: (pathname) => pathname.startsWith('/profile'),

@@ -21,13 +21,13 @@ describe('BottomNav — struktur (§3.2)', () => {
     expect(screen.getByRole('navigation', { name: 'Navigasi utama' })).toBeTruthy()
   })
 
-  it('urutan & label sesuai §3.2: Dashboard, History, + Workout, Progress, Profile', () => {
+  it('urutan & label sesuai §3.2: Dashboard, History, Workout, Progress, Profile', () => {
     renderNav('/')
     const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
     const labels = within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent)
-    expect(labels).toEqual(['Dashboard', 'History', '+ Workout', 'Progress', 'Profile'])
+    expect(labels).toEqual(['Dashboard', 'History', 'Workout', 'Progress', 'Profile'])
   })
 
   it('setiap item memakai ikon aria-hidden (ikon dekoratif §12.5)', () => {
@@ -38,7 +38,7 @@ describe('BottomNav — struktur (§3.2)', () => {
 
   it('item Workout menuju /workout/new (bukan /workout)', () => {
     renderNav('/')
-    expect(screen.getByRole('link', { name: '+ Workout' }).getAttribute('href')).toBe('/workout/new')
+    expect(screen.getByRole('link', { name: 'Workout' }).getAttribute('href')).toBe('/workout/new')
   })
 })
 
@@ -57,7 +57,7 @@ describe('BottomNav — active state §3.2 (path, bukan tujuan)', () => {
 
   it('path diawali /workout (detail/edit) → item Workout aktif', () => {
     renderNav('/workout/sesi-1/edit')
-    expect(screen.getByRole('link', { name: '+ Workout' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('link', { name: 'Workout' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: 'History' }).getAttribute('aria-current')).toBeNull()
   })
 
@@ -74,15 +74,24 @@ describe('BottomNav — active state §3.2 (path, bukan tujuan)', () => {
   })
 })
 
-describe('BottomNav — aksi tengah + Workout (§3.2)', () => {
+describe('BottomNav — aksi tengah Workout (§3.2)', () => {
   it('mempunyai kelas aksi tengah: primary + terangkat 8 px + area sentuh ≥ 48 px', () => {
     renderNav('/')
-    const tombol = screen.getByRole('link', { name: '+ Workout' })
+    const tombol = screen.getByRole('link', { name: 'Workout' })
     const kelas = tombol.className
     expect(kelas).toContain('bg-primary') // latar --color-primary
     expect(kelas).toContain('text-on-primary') // teks --color-on-primary
     expect(kelas).toContain('-translate-y-2') // terangkat 8 px (§3.2: 8–12 px)
     expect(kelas).toContain('min-h-[48px]') // area sentuh ≥ 48×48
     expect(kelas).toContain('min-w-[48px]')
+  })
+
+  it('ikon aksi tengah = plus garis, bukan barbel (revisi T1-17)', () => {
+    renderNav('/')
+    const svg = screen.getByRole('link', { name: 'Workout' }).querySelector('svg')
+    expect(svg).toBeTruthy()
+    // Barbel memakai <rect>; plus hanya dua garis (path).
+    expect(svg?.querySelectorAll('rect').length).toBe(0)
+    expect(svg?.querySelectorAll('path').length).toBe(2)
   })
 })

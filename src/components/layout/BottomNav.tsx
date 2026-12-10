@@ -5,13 +5,15 @@
 // - mobile saja (< 768 px); desktop memakai TopNav (§3.3)
 // - tinggi 64 px (§3.3: 56–64 px) + safe-area bawah (§5.6)
 // - latar --color-surface-raised, border atas (§5.1)
-// - item tengah + Workout: tepat di tengah, terangkat 8 px
+// - item tengah Workout: tepat di tengah, terangkat 8 px
 //   (§3.2: 8–12 px), latar --color-primary, teks --color-on-primary,
-//   area sentuh ≥ 48×48 px, sedikit lebih besar dari item lain
+//   area sentuh ≥ 48×48 px, sedikit lebih besar dari item lain;
+//   ikon plus + label "Workout" (revisi T1-17: tanpa barbel, tanpa
+//   tanda + pada label)
 // - label penuh selalu terlihat (§3.2); ikon dekoratif aria-hidden
 // - item aktif: --color-primary + tebal + indikator bentuk (pill),
 //   bukan warna saja (§3.2, §12.6)
-// - tanpa FAB terpisah (§3.3) — + Workout HANYA di sini (mobile)
+// - tanpa FAB terpisah (§3.3) — aksi Workout HANYA di sini (mobile)
 // - dirender hanya di dalam AppLayout: editor (mode fokus) dan
 //   halaman Auth tidak mendapat bottom nav (§3.3)
 // ============================================================
@@ -51,7 +53,7 @@ export function BottomNav() {
                 ].join(' ')}
               >
                 <span className="h-6 w-6">{item.ikon}</span>
-                <span className="whitespace-nowrap">{item.labelMobile}</span>
+                <span className="whitespace-nowrap">{item.label}</span>
               </Link>
             </li>
           )
