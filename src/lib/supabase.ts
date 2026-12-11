@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/database'
 import { checkEnv } from '@/lib/env'
 
 /**
@@ -22,10 +23,9 @@ if (!env.ok) {
   )
 }
 
-// TODO(T1-09): tambahkan generic <Database> setelah src/types/database.ts
-// digenerate dari project Supabase. Sengaja belum dipakai agar typecheck
-// tidak bergantung pada file yang belum ada.
-export const supabase = createClient(env.url, env.anonKey, {
+// Generic <Database> (TECH_SPEC §6.1) memakai hasil generate T1-09,
+// sehingga string `select` divalidasi compiler dan hasil query ter-tipe.
+export const supabase = createClient<Database>(env.url, env.anonKey, {
   auth: {
     flowType: 'pkce',
     detectSessionInUrl: true,

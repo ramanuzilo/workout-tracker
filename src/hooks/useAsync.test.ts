@@ -186,4 +186,17 @@ describe('useAsync — error selalu AppError', () => {
     expect(result.current.error?.code).toBe('unknown')
     expect(result.current.error?.userMessage).toBe('Terjadi kesalahan. Coba lagi.')
   })
+
+  it('AppError dari lapis API dipertahankan (tidak dipetakan ulang)', async () => {
+    // Lapis API (§6.3) sudah melempar AppError final; useAsync wajib
+    // mempertahankan kode & pesannya (regresi T2-01).
+    const asli = new AppError('forbidden', 'Anda tidak memiliki akses ke data ini.')
+    const fn = (): Promise<string> => Promise.reject(asli)
+    const { result } = renderHook(() => useAsync(fn, []))
+
+    await waitFor(() => expect(result.current.error).not.toBeNull())
+
+    expect(result.current.error).toBe(asli)
+    expect(result.current.error?.code).toBe('forbidden')
+  })
 })

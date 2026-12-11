@@ -7,7 +7,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
-import { mapSupabaseError, type AppError } from '@/lib/errors'
+import { AppError, mapSupabaseError } from '@/lib/errors'
 
 export interface AsyncState<T> {
   data: T | null
@@ -62,12 +62,13 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
         }
       } catch (err) {
         if (!ignore) {
-          // Error apa pun (bukan cuma dari Supabase) dipetakan ke AppError,
+          // `AppError` dari lapis API (§6.3) sudah final — pesan & kode
+          // dipertahankan apa adanya. Error lain dipetakan ke AppError,
           // sehingga tipe `error` di AsyncState selalu AppError | null.
           setState((prev) => ({
             ...prev,
             loading: false,
-            error: mapSupabaseError(err),
+            error: err instanceof AppError ? err : mapSupabaseError(err),
           }))
         }
       }
