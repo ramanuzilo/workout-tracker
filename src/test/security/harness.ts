@@ -14,8 +14,9 @@
 //
 // Prinsip (backlog T1-19):
 // - JANGAN PERNAH memakai project production / service-role key:
-//   anon key diverifikasi lewat klaim JWT `role === "anon"`, bila
-//   bukan anon seluruh suite di-skip dengan pesan jelas.
+//   key diverifikasi sebagai key sisi-klien (JWT `role === "anon"`
+//   atau publishable key `sb_publishable_…`); bila bukan, seluruh
+//   suite di-skip dengan pesan jelas.
 // - Tanpa konfigurasi lengkap, test di-skip (bukan gagal) agar
 //   `npm run test:security` tetap hijau di mesin tanpa kredensial.
 // - Deterministik & bisa dijalankan ulang: semua data uji memakai
@@ -74,7 +75,7 @@ export interface Konfigurasi {
   anonKey: string
   a: Kredensial
   b: Kredensial
-  /** true bila semua variabel terisi DAN key benar-benar anon. */
+  /** true bila semua variabel terisi DAN key benar-benar sisi-klien. */
   lengkap: boolean
   /** Alasan skip yang ditampilkan bila `lengkap` false. */
   alasan: string
@@ -107,15 +108,21 @@ function periksaKonfigurasi(): { lengkap: boolean; alasan: string } {
     }
   }
 
-  // Pengaman: hanya anon key yang boleh dipakai. Service-role key
-  // melewati RLS → hasil test tidak berarti (dan membahayakan data).
+  // Pengaman: hanya key sisi-klien yang boleh dipakai. Service-role
+  // key melewati RLS → hasil test tidak berarti (dan membahayakan
+  // data). Dua format dikenal:
+  // - JWT legacy dengan klaim `role: "anon"`
+  // - publishable key format baru (`sb_publishable_…`)
+  const formatPublishable = anonKey.startsWith('sb_publishable_')
   const klaim = klaimJwt(anonKey)
   const peran = klaim ? (klaim['role'] as string | undefined) : undefined
-  if (peran !== 'anon') {
+  const formatDikenal = formatPublishable || peran === 'anon'
+  if (!formatDikenal) {
+    const detail = peran ? `klaim JWT role = "${peran}"` : 'bukan JWT dan bukan sb_publishable_'
     return {
       lengkap: false,
       alasan:
-        'VITE_SUPABASE_ANON_KEY bukan anon key (klaim JWT role ≠ "anon") — ' +
+        `VITE_SUPABASE_ANON_KEY bukan key sisi-klien (${detail}) — ` +
         'test security di-skip agar tidak menyentuh RLS dengan hak istimewa',
     }
   }

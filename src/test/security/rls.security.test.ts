@@ -37,14 +37,14 @@ if (!lengkap) {
 // ------------------------------------------------------------
 // Probe tabel analytics_events: belum ada di migrasi yang sudah
 // dieksekusi (migrasi analytics menyusul) → skenario terakhir
-// di-skip khusus bila tabelnya belum dibuat.
+// di-skip khusus bila tabelnya belum dibuat (PGRST205).
+// Pakai GET, bukan HEAD: respons HEAD 404 tanpa body sehingga
+// supabase-js tidak membaca errornya.
 // ------------------------------------------------------------
-let analyticsAda = false
+let analyticsAda = true
 if (lengkap) {
-  const { error } = await klienDasar()
-    .from('analytics_events')
-    .select('id', { head: true, count: 'exact' })
-  analyticsAda = !error
+  const { error } = await klienDasar().from('analytics_events').select('id').limit(1)
+  analyticsAda = !(error && error.code === 'PGRST205')
 }
 
 const TANGGAL_UJI = '2026-01-01' // tanggal tetap → deterministik
