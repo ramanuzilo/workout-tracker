@@ -70,6 +70,27 @@ describe('EmptyState — CTA §11.4', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('action disabled tampil nonaktif + terhubung ke penjelas lewat aria-describedby (T2-03)', () => {
+    render(
+      <>
+        <p id="helper-tambah">Form tambah exercise belum tersedia.</p>
+        <EmptyState
+          title="Belum ada exercise milik Anda"
+          action={{
+            label: 'Tambah Exercise',
+            onClick: () => undefined,
+            disabled: true,
+            describedBy: 'helper-tambah',
+          }}
+        />
+      </>,
+    )
+
+    const cta = screen.getByRole('button', { name: 'Tambah Exercise' })
+    expect((cta as HTMLButtonElement).disabled).toBe(true)
+    expect(cta.getAttribute('aria-describedby')).toBe('helper-tambah')
+  })
+
   it('mendukung aksi tambahan lewat children', () => {
     render(
       <EmptyState

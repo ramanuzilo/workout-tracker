@@ -87,7 +87,7 @@ describe('App — route dengan session', () => {
     ['#/history', 'History'],
     ['#/progress', 'Progress'],
     ['#/profile', 'Profile'],
-    ['#/exercises', 'Exercise Library'],
+    ['#/exercises', 'Exercise'],
     ['#/workout/sesi-1', 'Detail Workout'],
   ])('route %s dapat dibuka → "%s" + AppLayout', async (hash, judul) => {
     h.getSession.mockResolvedValue({ data: { session: SESI } })

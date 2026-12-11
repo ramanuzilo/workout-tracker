@@ -1,0 +1,334 @@
+// ============================================================
+// EVOLTRA — uji ExerciseListPage / P10 (UI_UX_SPEC.md §6.12,
+// backlog T2-03)
+//
+// useExercises di-mock: halaman diuji perilaku UI (header hitungan,
+// filter, empty/error/loading, tombol Tambah disabled, autofocus
+// desktop) — bukan jaringan. Perilaku query (debounce, ilike,
+// ownership) sudah diuji di useExercises.test.tsx (T2-01).
+//
+// Dua pemanggilan per render: `useExercises()` (hitungan tanpa
+// filter) dan `useExercises({search, ownership})` (daftar). Mock
+// membedakan keduanya lewat argumen `undefined`.
+// ============================================================
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '@/lib/errors'
+import type { AsyncState } from '@/hooks/useAsync'
+import type { Exercise } from '@/types/domain'
+
+const h = vi.hoisted(() => ({
+  useExercises: vi.fn(),
+}))
+
+vi.mock('@/hooks/useExercises', () => ({
+  useExercises: h.useExercises,
+}))
+
+import { ExerciseListPage } from './ExerciseListPage'
+
+const BENCH: Exercise = {
+  id: 'e1',
+  name: 'Bench Press',
+  category: 'weight_training',
+  trackingType: 'weighted',
+  isCustom: false,
+}
+
+const PUSHUP: Exercise = {
+  id: 'e2',
+  name: 'Push-up',
+  category: 'calisthenics',
+  trackingType: 'bodyweight',
+  isCustom: false,
+}
+
+const CABLE: Exercise = {
+  id: 'e3',
+  name: 'Cable Fly',
+  category: 'weight_training',
+  trackingType: 'weighted',
+  isCustom: true,
+}
+
+/** Seluruh data (query hitungan): 3 exercise, 1 milik saya. */
+const SELURUH = [BENCH, CABLE, PUSHUP]
+
+const st = (
+  data: Exercise[] | null,
+  over: Partial<AsyncState<Exercise[]>> = {},
+): AsyncState<Exercise[]> => ({
+  data,
+  loading: false,
+  error: null,
+  refetch: vi.fn(),
+  ...over,
+})
+
+/** Atur jawaban mock: argumen `undefined` → hitungan, selain itu → daftar. */
+const atur = (
+  daftar: AsyncState<Exercise[]>,
+  hitung: AsyncState<Exercise[]> = st(SELURUH),
+) => {
+  h.useExercises.mockImplementation(
+    (filters?: unknown) => (filters === undefined ? hitung : daftar),
+  )
+}
+
+const buka = () =>
+  render(
+    <MemoryRouter initialEntries={['/exercises']}>
+      <ExerciseListPage />
+    </MemoryRouter>,
+  )
+
+/** Semua tombol **Tambah Exercise** (header desktop, baris mobile, empty state). */
+const tombolTambah = (): HTMLButtonElement[] =>
+  screen.getAllByRole('button', { name: 'Tambah Exercise' }) as HTMLButtonElement[]
+
+/** matchMedia tiruan — jsdom tidak menyediakannya (§6.12 desktop). */
+const pasangMatchMedia = (matches: boolean) => {
+  const asli = window.matchMedia
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockReturnValue({ matches }),
+  })
+  return () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: asli,
+    })
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  atur(st(SELURUH))
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('ExerciseListPage — header & hitungan (§6.12, T2-03)', () => {
+  it('h1 "Exercise" + jumlah total & milik saya dari query TANPA filter', () => {
+    buka()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Exercise' })).toBeTruthy()
+    expect(screen.getByText('3 exercise · 1 milik saya')).toBeTruthy()
+    // Hitungan memakai query tanpa filter (dipanggil tanpa argumen).
+    expect(h.useExercises).toHaveBeenCalledWith()
+    expect(h.useExercises).toHaveBeenCalledWith({ search: undefined, ownership: 'all' })
+  })
+
+  it('back link menuju /profile (tujuan aman, §6.12)', () => {
+    buka()
+
+    const kembali = screen.getByRole('link', { name: 'Kembali' })
+    expect(kembali.getAttribute('href')).toBe('/profile')
+  })
+
+  it('filter hanya memengaruhi daftar — angka header tidak berubah', async () => {
+    const user = userEvent.setup()
+    atur(st([BENCH, PUSHUP]))
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Bawaan' }))
+
+    expect(screen.getByText('3 exercise · 1 milik saya')).toBeTruthy()
+    expect(h.useExercises).toHaveBeenLastCalledWith({
+      search: undefined,
+      ownership: 'builtin',
+    })
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+})
+
+describe('ExerciseListPage — pencarian & filter (§6.12, T2-03)', () => {
+  it('chip satu aktif (aria-pressed) dan berpindah saat diklik', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    expect(screen.getByRole('button', { name: 'Semua' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Bawaan' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Milik saya' }))
+
+    expect(screen.getByRole('button', { name: 'Semua' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Milik saya' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('mengetik pencarian meneruskan kata kunci ke query daftar', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.type(screen.getByLabelText('Cari exercise'), 'cable')
+
+    expect(h.useExercises).toHaveBeenLastCalledWith({ search: 'cable', ownership: 'all' })
+  })
+
+  it('daftar tampil dengan badge; built-in TANPA menu aksi', () => {
+    buka()
+
+    const daftar = screen.getByRole('list', { name: 'Daftar exercise' })
+    expect(within(daftar).getAllByRole('listitem')).toHaveLength(3)
+    // Built-in tidak punya tombol sama sekali di T2-03 (menu = T2-06).
+    expect(daftar.querySelectorAll('button')).toHaveLength(0)
+    expect(within(daftar).getAllByText('Bawaan')).toHaveLength(2)
+    expect(within(daftar).getByText('Milik saya')).toBeTruthy()
+    // Helper built-in di bawah daftar (§6.12 aturan tambahan).
+    expect(screen.getByText('Exercise bawaan tidak dapat diubah atau dihapus.')).toBeTruthy()
+  })
+})
+
+describe('ExerciseListPage — empty state (§6.12, T2-03)', () => {
+  it('filter "Milik saya" kosong → empty state + Tambah Exercise disabled', async () => {
+    const user = userEvent.setup()
+    h.useExercises.mockImplementation((filters?: { ownership?: string }) =>
+      filters !== undefined && filters.ownership === 'custom' ? st([]) : st(SELURUH),
+    )
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Milik saya' }))
+
+    expect(screen.getByText('Belum ada exercise milik Anda')).toBeTruthy()
+    expect(
+      screen.getByText('Tambahkan gerakan yang tidak ada di katalog bawaan.'),
+    ).toBeTruthy()
+
+    // CTA tampil tapi disabled + helper jujur (keputusan user T2-03).
+    const tombol = tombolTambah()
+    expect(tombol.length).toBeGreaterThanOrEqual(1)
+    for (const t of tombol) {
+      expect(t.disabled).toBe(true)
+      expect(t.getAttribute('aria-describedby')).toContain('tambah-exercise-helper')
+    }
+    expect(screen.getAllByText('Form tambah exercise belum tersedia.').length).toBeGreaterThan(
+      0,
+    )
+  })
+
+  it('pencarian kosong → "Exercise tidak ditemukan" + Reset filter', async () => {
+    const user = userEvent.setup()
+    atur(st([]))
+    buka()
+
+    await user.type(screen.getByLabelText('Cari exercise'), 'zzz')
+
+    expect(screen.getByText('Exercise tidak ditemukan')).toBeTruthy()
+    expect(screen.getByText('Coba kata kunci lain atau ubah filter.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Reset filter' }))
+
+    // Reset mengosongkan pencarian dan mengembalikan chip ke "Semua".
+    expect((screen.getByLabelText('Cari exercise') as HTMLInputElement).value).toBe('')
+    expect(screen.getByRole('button', { name: 'Semua' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    expect(h.useExercises).toHaveBeenLastCalledWith({
+      search: undefined,
+      ownership: 'all',
+    })
+  })
+
+  it('filter "Bawaan" tanpa pencarian → Reset filter (bukan CTA tambah)', async () => {
+    const user = userEvent.setup()
+    h.useExercises.mockImplementation((filters?: { ownership?: string }) =>
+      filters !== undefined && filters.ownership === 'builtin' ? st([]) : st(SELURUH),
+    )
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Bawaan' }))
+
+    expect(screen.getByText('Exercise tidak ditemukan')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reset filter' })).toBeTruthy()
+  })
+})
+
+describe('ExerciseListPage — loading & error (§6.12, T2-03)', () => {
+  it('loading awal → skeleton header + 5 baris, tanpa daftar', async () => {
+    atur(st(null, { loading: true }), st(null, { loading: true }))
+    buka()
+
+    expect(screen.queryByRole('list', { name: 'Daftar exercise' })).toBeNull()
+    await waitFor(
+      () => {
+        const skel = document.querySelector('div[aria-hidden="true"].space-y-3')
+        expect(skel?.children).toHaveLength(5)
+      },
+      { timeout: 1500 },
+    )
+  })
+
+  it('error memuat → banner "Daftar exercise gagal dimuat." + Coba lagi (kedua refetch)', async () => {
+    const user = userEvent.setup()
+    const refetchDaftar = vi.fn()
+    const refetchHitung = vi.fn()
+    atur(
+      st(null, {
+        error: new AppError('network', 'Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+        refetch: refetchDaftar,
+      }),
+      st(SELURUH, { refetch: refetchHitung }),
+    )
+    buka()
+
+    const banner = screen.getByRole('alert')
+    expect(banner.textContent).toContain('Daftar exercise gagal dimuat.')
+    // Tidak ada kode/detail teknis (§11.5).
+    expect(banner.textContent).not.toContain('Koneksi')
+    // Banner, bukan kartu ErrorState (§6.12 state).
+    expect(screen.queryByText('Gagal memuat data')).toBeNull()
+
+    await user.click(within(banner).getByRole('button', { name: 'Coba lagi' }))
+
+    expect(refetchDaftar).toHaveBeenCalledTimes(1)
+    expect(refetchHitung).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ExerciseListPage — tombol Tambah Exercise (keputusan user T2-03)', () => {
+  it('header desktop + baris mobile sama-sama disabled dengan helper', () => {
+    buka()
+
+    const tombol = tombolTambah()
+    // Tanpa empty state: tepat dua (desktop header, mobile full width).
+    expect(tombol).toHaveLength(2)
+    for (const t of tombol) {
+      expect(t.disabled).toBe(true)
+      expect(t.getAttribute('aria-describedby')).toContain('tambah-exercise-helper')
+    }
+    // Helper terlihat per breakpoint (dua paragraf, satu yang tampil).
+    expect(screen.getAllByText('Form tambah exercise belum tersedia.')).toHaveLength(2)
+  })
+})
+
+describe('ExerciseListPage — fokus otomatis (§6.12, T2-03)', () => {
+  it('desktop (matchMedia cocok) → pencarian langsung difokus', () => {
+    const lepas = pasangMatchMedia(true)
+    try {
+      buka()
+      expect(document.activeElement).toBe(screen.getByLabelText('Cari exercise'))
+    } finally {
+      lepas()
+    }
+  })
+
+  it('mobile (matchMedia tidak ada/tidak cocok) → keyboard TIDAK dipaksa', () => {
+    buka()
+
+    expect(document.activeElement).not.toBe(screen.getByLabelText('Cari exercise'))
+  })
+})

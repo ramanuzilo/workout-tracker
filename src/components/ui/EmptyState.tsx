@@ -18,6 +18,13 @@ import { Button } from './Button'
 export interface EmptyStateAction {
   label: string
   onClick: () => void
+  /**
+   * CTA tampil nonaktif (mis. tombol yang fungsinya belum tersedia).
+   * Wajib disertai `describedBy` agar pengguna screen reader tahu alasannya.
+   */
+  disabled?: boolean
+  /** id elemen penjelas (biasanya teks helper) untuk aria-describedby. */
+  describedBy?: string
 }
 
 export interface EmptyStateProps {
@@ -72,7 +79,13 @@ export function EmptyState({
 
       {action && (
         <div className="mt-4">
-          <Button variant="primary" size="lg" onClick={action.onClick}>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={action.onClick}
+            disabled={action.disabled}
+            aria-describedby={action.describedBy}
+          >
             {action.label}
           </Button>
         </div>

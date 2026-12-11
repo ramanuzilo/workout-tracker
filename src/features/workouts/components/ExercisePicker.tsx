@@ -28,20 +28,8 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { SkeletonList } from '@/components/ui/Skeleton'
 import { useExercises } from '@/hooks/useExercises'
-import type { Exercise, ExerciseCategory, TrackingType } from '@/types/domain'
-
-/** Label kategori untuk chip & baris daftar (§6.4). */
-const LABEL_KATEGORI: Record<ExerciseCategory, string> = {
-  weight_training: 'Weight training',
-  calisthenics: 'Calisthenics',
-}
-
-/** Label tipe tracking dalam bahasa manusia (§6.4 — tanpa istilah teknis). */
-const LABEL_TRACKING: Record<TrackingType, string> = {
-  weighted: 'Berbeban',
-  bodyweight: 'Bodyweight',
-  weighted_bodyweight: 'Bodyweight + beban',
-}
+import type { Exercise, ExerciseCategory } from '@/types/domain'
+import { LABEL_KATEGORI, LABEL_TRACKING } from '@/features/exercises/labels'
 
 type KategoriPilihan = 'all' | ExerciseCategory
 
