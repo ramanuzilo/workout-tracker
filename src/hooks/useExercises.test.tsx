@@ -77,8 +77,11 @@ describe('useExercises — state async §8.4', () => {
 
     act(() => result.current.refetch())
 
-    await waitFor(() => expect(result.current.error).toBeNull())
-    expect(result.current.data).toEqual([BENCH])
+    // Tunggu DATA hasil refetch, bukan `error === null`: error sudah
+    // di-clear sejak fetch dimulai (useAsync), jadi menunggu error bisa
+    // keburu sebelum promise selesai (flake di bawah beban parallel).
+    await waitFor(() => expect(result.current.data).toEqual([BENCH]))
+    expect(result.current.error).toBeNull()
   })
 })
 

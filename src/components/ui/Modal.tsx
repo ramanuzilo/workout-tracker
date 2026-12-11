@@ -16,14 +16,21 @@
 // - sheet  : mobile dari bawah + drag handle; desktop jadi modal
 // - modal  : mobile full-width sheet; desktop centered max-w-md
 // - dialog : centered max-w-sm di kedua platform
+//
+// Swipe-down (UI_UX §6.4 O01, §7.6): khusus varian sheet — tarik
+// area drag handle + header ke bawah untuk menutup. Gerak ke atas
+// tidak diikuti (hanya menutup, bukan membuka). Selalu ada tombol
+// ✕/Esc sebagai alternatif (§7.6: aksi tidak boleh hanya gesture).
 // ============================================================
 
 import {
   useEffect,
   useId,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -42,10 +49,19 @@ const FOCUSABLE_SELECTOR = [
 ].join(', ')
 
 // Bentuk panel per varian (§7.6). Sheet & modal identik di desktop.
+// `PANEL_SHAPE_LG` dipakai picker (§6.4: modal desktop max-w-lg);
+// lebar ditulis penuh — kelas dinamis tidak terbaca scanner Tailwind,
+// dan `md:max-w-lg` diurutkan sebelum `md:max-w-md` sehingga className
+// tambahan tidak bisa meng-override-nya.
 const PANEL_SHAPE: Record<OverlayVariant, string> = {
   sheet: 'rounded-t-sheet md:m-4 md:max-w-md md:rounded-card',
   modal: 'rounded-t-sheet md:m-4 md:max-w-md md:rounded-card',
   dialog: 'm-4 max-w-sm rounded-card',
+}
+
+const PANEL_SHAPE_LG: Record<'sheet' | 'modal', string> = {
+  sheet: 'rounded-t-sheet md:m-4 md:max-w-lg md:rounded-card',
+  modal: 'rounded-t-sheet md:m-4 md:max-w-lg md:rounded-card',
 }
 
 // Posisi vertikal: sheet/modal menempel di bawah pada mobile,
@@ -73,6 +89,9 @@ const CLOSE_ICON = (
   </svg>
 )
 
+/** Jarak tarikan minimum agar swipe menutup sheet (UI_UX §6.4). */
+const SWIPE_CLOSE_PX = 80
+
 export interface ModalProps {
   open: boolean
   onClose: () => void
@@ -91,6 +110,11 @@ export interface ModalProps {
   dismissible?: boolean
   /** Elemen yang difokus saat dibuka — default fokus pertama di dalam panel. */
   initialFocusRef?: RefObject<HTMLElement | null>
+  /**
+   * Lebar panel di desktop: `md` (default, max-w-md) atau `lg`
+   * (max-w-lg) — picker memakai `lg` sesuai UI_UX §6.4.
+   */
+  desktopWidth?: 'md' | 'lg'
   closeLabel?: string
   /** Kelas tambahan untuk panel (mis. padding). */
   className?: string
@@ -107,6 +131,7 @@ export function Modal({
   closeOnBackdrop = true,
   dismissible = true,
   initialFocusRef,
+  desktopWidth = 'md',
   closeLabel = 'Tutup',
   className,
 }: ModalProps) {
@@ -114,6 +139,15 @@ export function Modal({
   const baseId = useId()
   const titleId = `${baseId}-title`
   const descriptionId = `${baseId}-description`
+
+  // State swipe-down sheet (§6.4): `dragY` = jarak tarikan (px, ≥ 0)
+  // yang mengikuti jari; diset ulang ke 0 bila dilepas di bawah
+  // threshold atau dibatalkan.
+  const [dragY, setDragY] = useState(0)
+  // `dy` di ref: keputusan tutup pada pointerup tidak boleh menunggu
+  // render (state bisa belum ter-flush saat event datang beruntun).
+  const dragRef = useRef({ active: false, startY: 0, dy: 0 })
+  const sheetSwipe = variant === 'sheet' && dismissible
 
   // Kunci scroll halaman di belakang overlay (§7.6).
   useEffect(() => {
@@ -164,10 +198,52 @@ export function Modal({
 
   if (!open || typeof document === 'undefined') return null
 
+  const panelShape =
+    desktopWidth === 'lg' && variant !== 'dialog' ? PANEL_SHAPE_LG[variant] : PANEL_SHAPE[variant]
+
   const onBackdropClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return
     if (!closeOnBackdrop || !dismissible) return
     onClose()
+  }
+
+  // --- Swipe-down (khusus sheet) ------------------------------------
+  // Pemicu hanya area handle + header; target <button> (mis. tombol ✕)
+  // diabaikan agar tetap bisa diklik tanpa memicu tarikan.
+  const onGrabPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!sheetSwipe) return
+    if ((event.target as HTMLElement).closest('button')) return
+    dragRef.current = { active: true, startY: event.clientY, dy: 0 }
+    // jsdom tidak mengimplementasikan pointer capture (uji) — bila
+    // tak ada atau pointerId tidak valid, biarkan; perilaku tetap
+    // benar selama pointer berada di atas area ini.
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    } catch {
+      /* abaikan */
+    }
+  }
+
+  const onGrabPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active) return
+    const dy = event.clientY - dragRef.current.startY
+    // Hanya ke bawah; tarikan ke atas tidak menggeser sheet.
+    const y = dy > 0 ? dy : 0
+    dragRef.current.dy = y
+    setDragY(y)
+  }
+
+  const onGrabPointerEnd = () => {
+    if (!dragRef.current.active) return
+    dragRef.current.active = false
+    if (dragRef.current.dy >= SWIPE_CLOSE_PX) onClose()
+    else setDragY(0)
+  }
+
+  const onGrabPointerCancel = () => {
+    dragRef.current.active = false
+    dragRef.current.dy = 0
+    setDragY(0)
   }
 
   // Focus trap: Tab dari elemen terakhir → pertama, Shift+Tab dari
@@ -212,42 +288,55 @@ export function Modal({
         className={[
           'flex max-h-[85dvh] w-full flex-col overflow-hidden',
           'bg-surface-raised text-ink shadow-raised',
-          PANEL_SHAPE[variant],
+          // Saat menarik: transisi dimatikan agar mengikuti jari 1:1;
+          // saat kembali ke 0 (di bawah threshold) transisi aktif lagi.
+          dragY > 0 ? '' : 'transition-transform duration-200',
+          panelShape,
           ANIMATION[variant],
           className,
         ]
           .filter(Boolean)
           .join(' ')}
+        style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
       >
-        {variant === 'sheet' && (
-          <div
-            aria-hidden="true"
-            className="mx-auto mt-2 h-1 w-12 shrink-0 rounded-full bg-line md:hidden"
-          />
-        )}
+        {/* Area pegangan sheet: drag handle + header (UI_UX §6.4). */}
+        <div
+          className="shrink-0 touch-none"
+          onPointerDown={onGrabPointerDown}
+          onPointerMove={onGrabPointerMove}
+          onPointerUp={onGrabPointerEnd}
+          onPointerCancel={onGrabPointerCancel}
+        >
+          {variant === 'sheet' && (
+            <div
+              aria-hidden="true"
+              className="mx-auto mt-2 h-1 w-12 shrink-0 rounded-full bg-line md:hidden"
+            />
+          )}
 
-        <div className="flex items-start justify-between gap-4 px-4 pb-3 pt-4">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold text-ink">
-              {title}
-            </h2>
-            {description && (
-              <p id={descriptionId} className="mt-1 text-sm text-ink-muted">
-                {description}
-              </p>
-            )}
+          <div className="flex items-start justify-between gap-4 px-4 pb-3 pt-4">
+            <div className="min-w-0">
+              <h2 id={titleId} className="text-lg font-semibold text-ink">
+                {title}
+              </h2>
+              {description && (
+                <p id={descriptionId} className="mt-1 text-sm text-ink-muted">
+                  {description}
+                </p>
+              )}
+            </div>
+            {/* Tombol tutup selalu terlihat (§7.6) — mati saat memproses. */}
+            <IconButton
+              label={closeLabel}
+              icon={CLOSE_ICON}
+              variant="ghost"
+              onClick={() => {
+                if (dismissible) onClose()
+              }}
+              disabled={!dismissible}
+              className="-mr-2 shrink-0"
+            />
           </div>
-          {/* Tombol tutup selalu terlihat (§7.6) — mati saat memproses. */}
-          <IconButton
-            label={closeLabel}
-            icon={CLOSE_ICON}
-            variant="ghost"
-            onClick={() => {
-              if (dismissible) onClose()
-            }}
-            disabled={!dismissible}
-            className="-mr-2 shrink-0"
-          />
         </div>
 
         {/* Hanya konten yang scroll; header & footer tetap terlihat. */}

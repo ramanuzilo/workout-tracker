@@ -212,6 +212,16 @@ describe('Modal — varian §7.6', () => {
     expect(screen.getByRole('dialog').className).toContain('md:max-w-md')
   })
 
+  it('desktopWidth="lg" mengganti lebar desktop (§6.4 picker max-w-lg)', () => {
+    const { rerender } = render(<Harness initiallyOpen variant="sheet" desktopWidth="lg" />)
+    const panel = screen.getByRole('dialog')
+    expect(panel.className).toContain('md:max-w-lg')
+    expect(panel.className).not.toContain('md:max-w-md')
+
+    rerender(<Harness initiallyOpen variant="sheet" />)
+    expect(screen.getByRole('dialog').className).toContain('md:max-w-md')
+  })
+
   it('konten panjang scroll sendiri, header & footer tetap di tempat', () => {
     render(<Harness initiallyOpen />)
 
@@ -219,5 +229,94 @@ describe('Modal — varian §7.6', () => {
     expect(dialog.className).toContain('flex-col')
     const scrollArea = dialog.querySelector('.overflow-y-auto')
     expect(scrollArea).not.toBeNull()
+  })
+})
+
+describe('Modal — swipe-down sheet (§6.4, §7.6)', () => {
+  /** Area pegangan = induk dari header (induk h2 di dalam panel). */
+  const areaSwipe = (): HTMLElement => {
+    const dialog = screen.getByRole('dialog')
+    return dialog.querySelector('h2')?.parentElement?.parentElement as HTMLElement
+  }
+
+  it('tarikan ≥ 80 px ke bawah menutup sheet', () => {
+    const onClose = vi.fn()
+    render(<Harness initiallyOpen onClose={onClose} variant="sheet" />)
+    const area = areaSwipe()
+
+    fireEvent.pointerDown(area, { clientY: 0 })
+    fireEvent.pointerMove(area, { clientY: 100 })
+    fireEvent.pointerUp(area, { clientY: 100 })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('sheet mengikuti jari, lalu kembali ke posisi awal di bawah threshold', () => {
+    render(<Harness initiallyOpen variant="sheet" />)
+    const area = areaSwipe()
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.pointerDown(area, { clientY: 0 })
+    fireEvent.pointerMove(area, { clientY: 40 })
+    expect(dialog.style.transform).toBe('translateY(40px)')
+
+    // 40 px < 80 px → tidak menutup; posisi kembali ke0 (snap-back).
+    fireEvent.pointerUp(area, { clientY: 40 })
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    expect(screen.getByRole('dialog').style.transform).toBe('')
+  })
+
+  it('tarikan ke atas tidak menggeser dan tidak menutup', () => {
+    const onClose = vi.fn()
+    render(<Harness initiallyOpen onClose={onClose} variant="sheet" />)
+    const area = areaSwipe()
+
+    fireEvent.pointerDown(area, { clientY: 100 })
+    fireEvent.pointerMove(area, { clientY: 40 })
+    fireEvent.pointerUp(area, { clientY: 40 })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog').style.transform).toBe('')
+  })
+
+  it('pointerdown pada tombol tutup tidak memicu swipe (klik tetap jalan)', () => {
+    const onClose = vi.fn()
+    render(<Harness initiallyOpen onClose={onClose} variant="sheet" />)
+    const close = screen.getByRole('button', { name: 'Tutup' })
+
+    fireEvent.pointerDown(close, { clientY: 0 })
+    fireEvent.pointerMove(areaSwipe(), { clientY: 100 })
+    fireEvent.pointerUp(areaSwipe(), { clientY: 100 })
+
+    expect(onClose).not.toHaveBeenCalled()
+    // Klik biasa tetap menutup.
+    fireEvent.click(close)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('dismissible=false menahan swipe (seperti Esc & backdrop)', () => {
+    const onClose = vi.fn()
+    render(<Harness initiallyOpen onClose={onClose} variant="sheet" dismissible={false} />)
+    const area = areaSwipe()
+
+    fireEvent.pointerDown(area, { clientY: 0 })
+    fireEvent.pointerMove(area, { clientY: 100 })
+    fireEvent.pointerUp(area, { clientY: 100 })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog').style.transform).toBe('')
+  })
+
+  it('hanya varian sheet yang bisa di-swipe; modal tidak', () => {
+    const onClose = vi.fn()
+    render(<Harness initiallyOpen onClose={onClose} variant="modal" />)
+    const area = areaSwipe()
+
+    fireEvent.pointerDown(area, { clientY: 0 })
+    fireEvent.pointerMove(area, { clientY: 100 })
+    fireEvent.pointerUp(area, { clientY: 100 })
+
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
