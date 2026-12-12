@@ -18,6 +18,7 @@ vi.mock('@/features/exercises/api', () => ({
   listExercises: h.listExercises,
 }))
 
+import { invalidateExerciseList } from '@/features/exercises/invalidation'
 import { useExercises, type ExerciseFilters } from './useExercises'
 
 const BENCH: Exercise = {
@@ -174,5 +175,34 @@ describe('useExercises — filter & debounce §8.4', () => {
     // Selama fetch baru, data lama masih ada dan loading aktif.
     expect(result.current.data).toEqual([BENCH])
     await waitFor(() => expect(result.current.data).toEqual([DIPS]))
+  })
+})
+
+describe('useExercises — invalidasi daftar (T2-04)', () => {
+  it('invalidateExerciseList() memicu refetch pada instance yang hidup', async () => {
+    const { result } = renderHookDengan()
+    await waitFor(() => expect(result.current.data).toEqual([BENCH]))
+    expect(h.listExercises).toHaveBeenCalledTimes(1)
+
+    act(() => invalidateExerciseList())
+
+    // Refetch: jumlah query naik; tunggu hasil berikutnya (bukan loading,
+    // karena useAsync meng-clear error/loading sejak fetch dimulai).
+    await waitFor(() => expect(h.listExercises).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.data).toEqual([BENCH]))
+  })
+
+  it('setelah unmount, invalidasi tidak lagi memicu refetch', async () => {
+    const { result, unmount } = renderHookDengan()
+    await waitFor(() => expect(result.current.data).toEqual([BENCH]))
+    expect(h.listExercises).toHaveBeenCalledTimes(1)
+
+    unmount()
+
+    act(() => invalidateExerciseList())
+
+    // Beri waktu debounce/timer potensial berjalan; jumlah query wajib tetap 1.
+    await tungguMs(350)
+    expect(h.listExercises).toHaveBeenCalledTimes(1)
   })
 })
