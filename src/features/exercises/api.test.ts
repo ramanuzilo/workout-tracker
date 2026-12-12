@@ -71,7 +71,7 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { from: h.dari, auth: h.auth },
 }))
 
-import { createExercise, deleteExercise, listExercises, PESAN_EXERCISE, updateExercise } from './api'
+import { createExercise, deleteExercise, isExerciseUsed, listExercises, PESAN_EXERCISE, updateExercise } from './api'
 import type { Exercise, ExerciseInput } from '@/types/domain'
 
 const BARIS = [
@@ -469,5 +469,32 @@ describe('deleteExercise — §6.3 (T2-04)', () => {
 
     expect(galat).toBeInstanceOf(AppError)
     expect(galat.code).toBe('not_found')
+  })
+})
+
+describe('isExerciseUsed — §9.3 (T2-05)', () => {
+  it('ada workout_exercises yang mereferensikan → true (limit 1, select id)', async () => {
+    h.siapkan({ data: [{ id: 'w1' }], error: null })
+
+    await expect(isExerciseUsed('c1')).resolves.toBe(true)
+
+    expect(panggil('select')[0]?.args).toEqual(['id'])
+    expect(semuaArgumen('eq')).toEqual([['exercise_id', 'c1']])
+    expect(semuaArgumen('limit')).toEqual([[1]])
+  })
+
+  it('tidak ada referensi → false', async () => {
+    h.siapkan({ data: [], error: null })
+
+    await expect(isExerciseUsed('c1')).resolves.toBe(false)
+  })
+
+  it('error jaringan → AppError (bukan error mentah)', async () => {
+    h.siapkan({ data: null, error: { message: 'TypeError: Failed to fetch' } })
+
+    const galat = await isExerciseUsed('c1').catch((e: unknown) => e)
+
+    expect(galat).toBeInstanceOf(AppError)
+    expect((galat as AppError).code).toBe('network')
   })
 })

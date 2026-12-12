@@ -17,10 +17,9 @@
 // - error memuat = BANNER "Daftar exercise gagal dimuat." + Coba
 //   lagi (bukan kartu ErrorState, §6.12 state)
 //
-// Tombol **Tambah Exercise** sudah dirender sejak T2-03 dalam
-// keadaan disabled + helper jujur: form O07 baru ada di T2-05
-// (keputusan user) — tidak ada CTA yang menjanjikan hal yang belum
-// ada.
+// Tombol **Tambah Exercise** (header desktop + baris mobile +
+// empty state) membuka `ExerciseFormSheet` (O07, T2-05); baris
+// custom mendapat menu ⋯ berisi **Edit** (item Hapus = T2-06).
 // ============================================================
 
 import { useEffect, useRef, useState } from 'react'
@@ -32,7 +31,10 @@ import { Input } from '@/components/ui/Input'
 import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
 import { useExercises } from '@/hooks/useExercises'
 import type { ExerciseOwnership } from './api'
+import { ExerciseFormSheet } from './components/ExerciseFormSheet'
 import { ExerciseListItem } from './components/ExerciseListItem'
+import { ExerciseRowMenu } from './components/ExerciseRowMenu'
+import type { Exercise } from '@/types/domain'
 
 /** Chip filter kepemilikan — satu aktif (§6.12). */
 const FILTER: ReadonlyArray<{ value: ExerciseOwnership; label: string }> = [
@@ -41,13 +43,8 @@ const FILTER: ReadonlyArray<{ value: ExerciseOwnership; label: string }> = [
   { value: 'custom', label: 'Milik saya' },
 ]
 
-// Helper tombol Tambah: satu per tampilan (mobile / desktop) agar
-// tidak ada id ganda; keduanya menampilkan teks yang sama.
-const HELPER_TAMBAH = 'Form tambah exercise belum tersedia.'
-const HELPER_MOBILE = 'tambah-exercise-helper'
-const HELPER_DESKTOP = 'tambah-exercise-helper-desktop'
-/** Empty state memakai keduanya — hanya satu yang terlihat per breakpoint. */
-const DESKRIPSI_TAMBAH = `${HELPER_MOBILE} ${HELPER_DESKTOP}`
+// Tombol **Tambah Exercise** aktif sejak T2-05: membuka
+// `ExerciseFormSheet` (O07) untuk tambah maupun edit (§6.12).
 
 const IKON_KEMBALI = (
   <svg
@@ -73,6 +70,23 @@ export function ExerciseListPage() {
   const [search, setSearch] = useState('')
   const [ownership, setOwnership] = useState<ExerciseOwnership>('all')
   const searchRef = useRef<HTMLInputElement>(null)
+
+  // Form O07 (T2-05): `sasaran` null = mode tambah, terisi = edit.
+  const [formTerbuka, setFormTerbuka] = useState(false)
+  const [sasaran, setSasaran] = useState<Exercise | null>(null)
+
+  const bukaTambah = () => {
+    setSasaran(null)
+    setFormTerbuka(true)
+  }
+  const bukaEdit = (exercise: Exercise) => {
+    setSasaran(exercise)
+    setFormTerbuka(true)
+  }
+  const tutupForm = () => {
+    setFormTerbuka(false)
+    setSasaran(null)
+  }
 
   // Hitungan SELURUH data (tanpa filter) — header tidak boleh
   // berubah saat pencarian/filter berubah (§6.12).
@@ -114,12 +128,7 @@ export function ExerciseListPage() {
           <EmptyState
             title="Belum ada exercise milik Anda"
             description="Tambahkan gerakan yang tidak ada di katalog bawaan."
-            action={{
-              label: 'Tambah Exercise',
-              onClick: () => undefined,
-              disabled: true,
-              describedBy: DESKRIPSI_TAMBAH,
-            }}
+            action={{ label: 'Tambah Exercise', onClick: bukaTambah }}
           />
         )
       }
@@ -137,12 +146,21 @@ export function ExerciseListPage() {
     const adaBawaan = daftar.data.some((exercise) => !exercise.isCustom)
     return (
       <>
+        {/* Tanpa overflow-hidden: menu ⋯ membuka popup keluar baris. */}
         <ul
           aria-label="Daftar exercise"
-          className="overflow-hidden rounded-card border border-line bg-surface"
+          className="rounded-card border border-line bg-surface"
         >
           {daftar.data.map((exercise) => (
-            <ExerciseListItem key={exercise.id} exercise={exercise} />
+            <ExerciseListItem
+              key={exercise.id}
+              exercise={exercise}
+              actions={
+                exercise.isCustom ? (
+                  <ExerciseRowMenu exercise={exercise} onEdit={() => bukaEdit(exercise)} />
+                ) : undefined
+              }
+            />
           ))}
         </ul>
 
@@ -180,13 +198,8 @@ export function ExerciseListPage() {
           </div>
 
           {/* Tambah — desktop: tombol di header (§6.12). */}
-          <div className="hidden shrink-0 flex-col items-end gap-1 md:flex">
-            <Button disabled aria-describedby={HELPER_DESKTOP}>
-              Tambah Exercise
-            </Button>
-            <p id={HELPER_DESKTOP} className="text-xs text-ink-muted">
-              {HELPER_TAMBAH}
-            </p>
+          <div className="hidden shrink-0 md:block">
+            <Button onClick={bukaTambah}>Tambah Exercise</Button>
           </div>
         </div>
       </header>
@@ -230,12 +243,9 @@ export function ExerciseListPage() {
 
       {/* Tambah — mobile: full width di bawah chip (§6.12). */}
       <div className="mb-4 md:hidden">
-        <Button disabled aria-describedby={HELPER_MOBILE} className="w-full">
+        <Button onClick={bukaTambah} className="w-full">
           Tambah Exercise
         </Button>
-        <p id={HELPER_MOBILE} className="mt-1 text-xs text-ink-muted">
-          {HELPER_TAMBAH}
-        </p>
       </div>
 
       {/* Error memuat = banner + Coba lagi (§6.12 state), bukan kartu. */}
@@ -248,6 +258,9 @@ export function ExerciseListPage() {
       )}
 
       {isiDaftar()}
+
+      {/* Form O07 (T2-05): tambah maupun edit custom exercise. */}
+      <ExerciseFormSheet open={formTerbuka} exercise={sasaran} onClose={tutupForm} />
     </>
   )
 }

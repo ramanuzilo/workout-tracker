@@ -1,11 +1,12 @@
 // ============================================================
 // EVOLTRA — uji ExerciseListPage / P10 (UI_UX_SPEC.md §6.12,
-// backlog T2-03)
+// backlog T2-03 + T2-05)
 //
 // useExercises di-mock: halaman diuji perilaku UI (header hitungan,
-// filter, empty/error/loading, tombol Tambah disabled, autofocus
-// desktop) — bukan jaringan. Perilaku query (debounce, ilike,
-// ownership) sudah diuji di useExercises.test.tsx (T2-01).
+// filter, empty/error/loading, tombol Tambah → form O07, menu ⋯
+// baris custom, autofocus desktop) — bukan jaringan. Perilaku query
+// (debounce, ilike, ownership) sudah diuji di useExercises.test.tsx
+// (T2-01); perilaku form ada di ExerciseFormSheet.test.tsx (T2-05).
 //
 // Dua pemanggilan per render: `useExercises()` (hitungan tanpa
 // filter) dan `useExercises({search, ownership})` (daftar). Mock
@@ -16,16 +17,31 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '@/components/ui/Toast'
 import { AppError } from '@/lib/errors'
 import type { AsyncState } from '@/hooks/useAsync'
 import type { Exercise } from '@/types/domain'
 
 const h = vi.hoisted(() => ({
   useExercises: vi.fn(),
+  isExerciseUsed: vi.fn(),
+  createExercise: vi.fn(),
+  updateExercise: vi.fn(),
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
   useExercises: h.useExercises,
+}))
+
+// Form O07 (T2-05) memanggil API; jaga agar tidak ada jaringan
+// nyata dari test halaman (perilaku API diuji di api.test.ts).
+import type * as ApiOlahraga from '@/features/exercises/api'
+
+vi.mock('@/features/exercises/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof ApiOlahraga>()),
+  isExerciseUsed: h.isExerciseUsed,
+  createExercise: h.createExercise,
+  updateExercise: h.updateExercise,
 }))
 
 import { ExerciseListPage } from './ExerciseListPage'
@@ -81,7 +97,9 @@ const atur = (
 const buka = () =>
   render(
     <MemoryRouter initialEntries={['/exercises']}>
-      <ExerciseListPage />
+      <ToastProvider>
+        <ExerciseListPage />
+      </ToastProvider>
     </MemoryRouter>,
   )
 
@@ -109,6 +127,9 @@ const pasangMatchMedia = (matches: boolean) => {
 beforeEach(() => {
   vi.clearAllMocks()
   atur(st(SELURUH))
+  h.isExerciseUsed.mockResolvedValue(false)
+  h.createExercise.mockResolvedValue(CABLE)
+  h.updateExercise.mockResolvedValue(CABLE)
 })
 
 afterEach(() => {
@@ -185,8 +206,11 @@ describe('ExerciseListPage — pencarian & filter (§6.12, T2-03)', () => {
 
     const daftar = screen.getByRole('list', { name: 'Daftar exercise' })
     expect(within(daftar).getAllByRole('listitem')).toHaveLength(3)
-    // Built-in tidak punya tombol sama sekali di T2-03 (menu = T2-06).
-    expect(daftar.querySelectorAll('button')).toHaveLength(0)
+    // Built-in tidak pernah punya menu; hanya baris custom (1 baris)
+    // yang punya tombol ⋯ (menu Edit, T2-05; Hapus = T2-06).
+    const tombolBaris = daftar.querySelectorAll('button')
+    expect(tombolBaris).toHaveLength(1)
+    expect(tombolBaris[0].getAttribute('aria-label')).toBe('Aksi Cable Fly')
     expect(within(daftar).getAllByText('Bawaan')).toHaveLength(2)
     expect(within(daftar).getByText('Milik saya')).toBeTruthy()
     // Helper built-in di bawah daftar (§6.12 aturan tambahan).
@@ -195,7 +219,7 @@ describe('ExerciseListPage — pencarian & filter (§6.12, T2-03)', () => {
 })
 
 describe('ExerciseListPage — empty state (§6.12, T2-03)', () => {
-  it('filter "Milik saya" kosong → empty state + Tambah Exercise disabled', async () => {
+  it('filter "Milik saya" kosong → empty state + Tambah Exercise aktif (T2-05)', async () => {
     const user = userEvent.setup()
     h.useExercises.mockImplementation((filters?: { ownership?: string }) =>
       filters !== undefined && filters.ownership === 'custom' ? st([]) : st(SELURUH),
@@ -209,16 +233,18 @@ describe('ExerciseListPage — empty state (§6.12, T2-03)', () => {
       screen.getByText('Tambahkan gerakan yang tidak ada di katalog bawaan.'),
     ).toBeTruthy()
 
-    // CTA tampil tapi disabled + helper jujur (keputusan user T2-03).
+    // CTA aktif dan membuka form O07 (helper "belum tersedia" sudah
+    // tidak ada sejak T2-05).
     const tombol = tombolTambah()
     expect(tombol.length).toBeGreaterThanOrEqual(1)
     for (const t of tombol) {
-      expect(t.disabled).toBe(true)
-      expect(t.getAttribute('aria-describedby')).toContain('tambah-exercise-helper')
+      expect(t.disabled).toBe(false)
+      expect(t.getAttribute('aria-describedby')).toBeNull()
     }
-    expect(screen.getAllByText('Form tambah exercise belum tersedia.').length).toBeGreaterThan(
-      0,
-    )
+    expect(screen.queryByText('Form tambah exercise belum tersedia.')).toBeNull()
+
+    await user.click(tombolTambah()[0])
+    expect(screen.getByRole('dialog', { name: 'Tambah Exercise' })).toBeTruthy()
   })
 
   it('pencarian kosong → "Exercise tidak ditemukan" + Reset filter', async () => {
@@ -299,19 +325,56 @@ describe('ExerciseListPage — loading & error (§6.12, T2-03)', () => {
   })
 })
 
-describe('ExerciseListPage — tombol Tambah Exercise (keputusan user T2-03)', () => {
-  it('header desktop + baris mobile sama-sama disabled dengan helper', () => {
+describe('ExerciseListPage — tombol Tambah Exercise (O07, T2-05)', () => {
+  it('header desktop + baris mobile aktif dan membuka form', async () => {
+    const user = userEvent.setup()
     buka()
 
     const tombol = tombolTambah()
     // Tanpa empty state: tepat dua (desktop header, mobile full width).
     expect(tombol).toHaveLength(2)
     for (const t of tombol) {
-      expect(t.disabled).toBe(true)
-      expect(t.getAttribute('aria-describedby')).toContain('tambah-exercise-helper')
+      expect(t.disabled).toBe(false)
+      expect(t.getAttribute('aria-describedby')).toBeNull()
     }
-    // Helper terlihat per breakpoint (dua paragraf, satu yang tampil).
-    expect(screen.getAllByText('Form tambah exercise belum tersedia.')).toHaveLength(2)
+    expect(screen.queryByText('Form tambah exercise belum tersedia.')).toBeNull()
+
+    await user.click(tombol[0])
+
+    expect(screen.getByRole('dialog', { name: 'Tambah Exercise' })).toBeTruthy()
+    expect(screen.getByLabelText('Nama exercise')).toBeTruthy()
+  })
+
+  it('menu ⋯ baris custom → Edit membuka form terisi nama exercise', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Aksi Cable Fly' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }))
+
+    expect(screen.getByRole('dialog', { name: 'Edit Exercise' })).toBeTruthy()
+    expect((screen.getByLabelText('Nama exercise') as HTMLInputElement).value).toBe('Cable Fly')
+    expect(screen.getByRole('button', { name: 'Simpan Perubahan' })).toBeTruthy()
+    // Pemeriksaan pemakaian untuk mengunci tipe tracking (§9.3).
+    expect(h.isExerciseUsed).toHaveBeenCalledWith(CABLE.id)
+  })
+
+  it('menu ⋯ punya aria-haspopup/expanded dan menutup saat Esc', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    const trigger = screen.getByRole('button', { name: 'Aksi Cable Fly' })
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+
+    await user.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('menu', { name: 'Aksi Cable Fly' })).toBeTruthy()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
   })
 })
 

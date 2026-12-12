@@ -242,3 +242,24 @@ export async function deleteExercise(id: string, klien: Klien = supabase): Promi
   if (error) throw mapExerciseError(error)
   if (!data || data.length === 0) throw tidakDitemukan()
 }
+
+/**
+ * Apakah exercise sudah direferensikan `workout_exercises`?
+ *
+ * Dipakai form edit O07 (T2-05, TECH_SPEC §9.3) untuk menonaktifkan
+ * radio tipe tracking lebih dulu di UI; API `updateExercise` tetap
+ * menjadi penjaga terakhir (pra-check + trigger `P0003`).
+ *
+ * RLS `workout_exercises` hanya memperlihatkan sesi milik pengguna
+ * sendiri — cukup, karena hanya sesi sendiri yang bisa mereferensikan
+ * custom exercise sendiri.
+ */
+export async function isExerciseUsed(id: string, klien: Klien = supabase): Promise<boolean> {
+  const { data, error } = await klien
+    .from('workout_exercises')
+    .select('id')
+    .eq('exercise_id', id)
+    .limit(1)
+  if (error) throw mapExerciseError(error)
+  return (data ?? []).length > 0
+}
