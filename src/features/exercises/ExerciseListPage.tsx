@@ -69,11 +69,10 @@ const IKON_KEMBALI = (
 )
 
 const CHIP_CLASSES = [
-  // Tinggi disamakan dengan kotak pencarian (`Input` =
-  // `min-h-touch` 44 px) agar satu baris terlihat seragam
-  // (§6.12 "satu baris"); sekaligus memenuhi target sentuh
-  // ≥ 44 px (§11.6/§12.5). Teks dipusatkan vertikal.
-  'inline-flex min-h-touch shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors',
+  // Ukuran chip sebelumnya (keputusan user 2026-12-14): `py-1.5`
+  // + `text-sm` → 34 px. Kotak pencarian diseragamkan ke tinggi
+  // ini di call site (bukan chip yang mengikuti search bar).
+  'shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
 ].join(' ')
 
@@ -257,6 +256,10 @@ export function ExerciseListPage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             autoComplete="off"
+            // Tinggi diseragamkan dengan chip filter (34 px,
+            // keputusan user 2026-12-14): netralkan `min-h-touch`
+            // bawaan `Input` lalu kunci tingginya.
+            className="!min-h-0 h-[34px] py-0"
           />
         </div>
 
