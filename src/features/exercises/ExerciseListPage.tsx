@@ -16,20 +16,27 @@
 //   menjelaskan (bukan tombol yang gagal)
 // - error memuat = BANNER "Daftar exercise gagal dimuat." + Coba
 //   lagi (bukan kartu ErrorState, §6.12 state)
+// - gagal menghapus (O08) = BANNER pesan ramah + aksi **Tutup**;
+//   data tetap tampil (§6.12 state "Gagal menghapus")
 //
 // Tombol **Tambah Exercise** (header desktop + baris mobile +
 // empty state) membuka `ExerciseFormSheet` (O07, T2-05); baris
-// custom mendapat menu ⋯ berisi **Edit** (item Hapus = T2-06).
+// custom mendapat menu ⋯ berisi **Edit** + **Hapus** (O08,
+// T2-06) dengan konfirmasi `ConfirmDialog` yang menyebut nama.
 // ============================================================
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
+import { useToast } from '@/components/ui/Toast'
+import { useExerciseMutations } from '@/hooks/useExerciseMutations'
 import { useExercises } from '@/hooks/useExercises'
+import { AppError } from '@/lib/errors'
 import type { ExerciseOwnership } from './api'
 import { ExerciseFormSheet } from './components/ExerciseFormSheet'
 import { ExerciseListItem } from './components/ExerciseListItem'
@@ -86,6 +93,32 @@ export function ExerciseListPage() {
   const tutupForm = () => {
     setFormTerbuka(false)
     setSasaran(null)
+  }
+
+  // Hapus O08 (T2-06): konfirmasi menyebut nama exercise; sukses →
+  // toast + refetch (invalidasi T2-04); gagal (mis. `23503` balapan)
+  // → banner ramah di halaman, data tetap tampil (§6.12 state).
+  const [hapusSasaran, setHapusSasaran] = useState<Exercise | null>(null)
+  const [bannerHapus, setBannerHapus] = useState<string | null>(null)
+  const toast = useToast()
+  const { deleteExercise, deleting } = useExerciseMutations()
+
+  const mintaHapus = (exercise: Exercise) => {
+    setBannerHapus(null)
+    setHapusSasaran(exercise)
+  }
+
+  const konfirmasiHapus = async () => {
+    if (!hapusSasaran) return
+    try {
+      await deleteExercise(hapusSasaran.id)
+      setHapusSasaran(null)
+      toast.success('Exercise dihapus.')
+    } catch (err) {
+      setHapusSasaran(null)
+      const appError = err instanceof AppError ? err : null
+      setBannerHapus(appError?.userMessage ?? 'Exercise gagal dihapus. Coba lagi.')
+    }
   }
 
   // Hitungan SELURUH data (tanpa filter) — header tidak boleh
@@ -157,7 +190,11 @@ export function ExerciseListPage() {
               exercise={exercise}
               actions={
                 exercise.isCustom ? (
-                  <ExerciseRowMenu exercise={exercise} onEdit={() => bukaEdit(exercise)} />
+                  <ExerciseRowMenu
+                    exercise={exercise}
+                    onEdit={() => bukaEdit(exercise)}
+                    onHapus={() => mintaHapus(exercise)}
+                  />
                 ) : undefined
               }
             />
@@ -257,10 +294,34 @@ export function ExerciseListPage() {
         </div>
       )}
 
+      {/* Gagal menghapus = banner pesan ramah + Tutup; data tetap
+          tampil (§6.12 state "Gagal menghapus", O08). */}
+      {bannerHapus && (
+        <div className="mb-4">
+          <Banner action={{ label: 'Tutup', onClick: () => setBannerHapus(null) }}>
+            {bannerHapus}
+          </Banner>
+        </div>
+      )}
+
       {isiDaftar()}
 
       {/* Form O07 (T2-05): tambah maupun edit custom exercise. */}
       <ExerciseFormSheet open={formTerbuka} exercise={sasaran} onClose={tutupForm} />
+
+      {/* Konfirmasi hapus O08 (T2-06): menyebut nama + konsekuensi. */}
+      <ConfirmDialog
+        open={hapusSasaran !== null}
+        title={hapusSasaran ? `Hapus exercise '${hapusSasaran.name}'?` : ''}
+        message="Exercise akan hilang dari daftar dan tidak dapat dipulihkan."
+        confirmLabel="Hapus exercise"
+        cancelLabel="Batal"
+        processing={deleting}
+        processingLabel="Menghapus…"
+        onCancel={() => setHapusSasaran(null)}
+        onConfirm={konfirmasiHapus}
+        tone="danger"
+      />
     </>
   )
 }

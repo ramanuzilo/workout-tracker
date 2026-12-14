@@ -1,12 +1,14 @@
 // ============================================================
 // EVOLTRA — uji ExerciseListPage / P10 (UI_UX_SPEC.md §6.12,
-// backlog T2-03 + T2-05)
+// backlog T2-03 + T2-05 + T2-06)
 //
 // useExercises di-mock: halaman diuji perilaku UI (header hitungan,
 // filter, empty/error/loading, tombol Tambah → form O07, menu ⋯
-// baris custom, autofocus desktop) — bukan jaringan. Perilaku query
-// (debounce, ilike, ownership) sudah diuji di useExercises.test.tsx
-// (T2-01); perilaku form ada di ExerciseFormSheet.test.tsx (T2-05).
+// baris custom, hapus O08 + konfirmasi/banner, autofocus desktop)
+// — bukan jaringan. Perilaku query (debounce, ilike, ownership)
+// sudah diuji di useExercises.test.tsx (T2-01); perilaku form ada
+// di ExerciseFormSheet.test.tsx (T2-05); perilaku menu ada di
+// ExerciseRowMenu.test.tsx (T2-05/T2-06).
 //
 // Dua pemanggilan per render: `useExercises()` (hitungan tanpa
 // filter) dan `useExercises({search, ownership})` (daftar). Mock
@@ -27,14 +29,16 @@ const h = vi.hoisted(() => ({
   isExerciseUsed: vi.fn(),
   createExercise: vi.fn(),
   updateExercise: vi.fn(),
+  deleteExercise: vi.fn(),
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
   useExercises: h.useExercises,
 }))
 
-// Form O07 (T2-05) memanggil API; jaga agar tidak ada jaringan
-// nyata dari test halaman (perilaku API diuji di api.test.ts).
+// Form O07 (T2-05) & hapus O08 (T2-06) memanggil API; jaga agar
+// tidak ada jaringan nyata dari test halaman (perilaku API diuji
+// di api.test.ts).
 import type * as ApiOlahraga from '@/features/exercises/api'
 
 vi.mock('@/features/exercises/api', async (importOriginal) => ({
@@ -42,6 +46,7 @@ vi.mock('@/features/exercises/api', async (importOriginal) => ({
   isExerciseUsed: h.isExerciseUsed,
   createExercise: h.createExercise,
   updateExercise: h.updateExercise,
+  deleteExercise: h.deleteExercise,
 }))
 
 import { ExerciseListPage } from './ExerciseListPage'
@@ -130,6 +135,7 @@ beforeEach(() => {
   h.isExerciseUsed.mockResolvedValue(false)
   h.createExercise.mockResolvedValue(CABLE)
   h.updateExercise.mockResolvedValue(CABLE)
+  h.deleteExercise.mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -207,7 +213,7 @@ describe('ExerciseListPage — pencarian & filter (§6.12, T2-03)', () => {
     const daftar = screen.getByRole('list', { name: 'Daftar exercise' })
     expect(within(daftar).getAllByRole('listitem')).toHaveLength(3)
     // Built-in tidak pernah punya menu; hanya baris custom (1 baris)
-    // yang punya tombol ⋯ (menu Edit, T2-05; Hapus = T2-06).
+    // yang punya tombol ⋯ (menu Edit + Hapus, T2-05/T2-06).
     const tombolBaris = daftar.querySelectorAll('button')
     expect(tombolBaris).toHaveLength(1)
     expect(tombolBaris[0].getAttribute('aria-label')).toBe('Aksi Cable Fly')
@@ -393,5 +399,91 @@ describe('ExerciseListPage — fokus otomatis (§6.12, T2-03)', () => {
     buka()
 
     expect(document.activeElement).not.toBe(screen.getByLabelText('Cari exercise'))
+  })
+})
+
+describe('ExerciseListPage — hapus custom (O08, T2-06)', () => {
+  /** Buka menu ⋯ baris custom lalu klik item Hapus. */
+  const bukaDialogHapus = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Aksi Cable Fly' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Hapus' }))
+  }
+
+  it('konfirmasi menyebut nama + konsekuensi; sukses → deleteExercise + toast', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await bukaDialogHapus(user)
+
+    // Dialog menyebut NAMA exercise dan konsekuensinya (§6.12 O08).
+    expect(screen.getByText("Hapus exercise 'Cable Fly'?")).toBeTruthy()
+    expect(screen.getByText(/hilang dari daftar dan tidak dapat dipulihkan/)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Hapus exercise' }))
+
+    await waitFor(() => expect(h.deleteExercise).toHaveBeenCalledWith(CABLE.id))
+    expect(screen.getByText('Exercise dihapus.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Daftar tetap tampil (refetch datang lewat invalidasi T2-04).
+    expect(screen.getByRole('list', { name: 'Daftar exercise' })).toBeTruthy()
+  })
+
+  it('Batal/Esc membatalkan tanpa memanggil API', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await bukaDialogHapus(user)
+    await user.click(screen.getByRole('button', { name: 'Batal' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(h.deleteExercise).not.toHaveBeenCalled()
+    expect(screen.queryByText('Exercise dihapus.')).toBeNull()
+  })
+
+  it('backend menolak (23503) → banner ramah + Tutup; data tetap tampil', async () => {
+    h.deleteExercise.mockRejectedValue(
+      new AppError(
+        'validation',
+        'Exercise tidak dapat dihapus karena masih dipakai di workout.',
+      ),
+    )
+    const user = userEvent.setup()
+    buka()
+
+    await bukaDialogHapus(user)
+    await user.click(screen.getByRole('button', { name: 'Hapus exercise' }))
+
+    // Banner pesan ramah (bukan kode mentah), dialog tertutup,
+    // daftar tetap tampil (§6.12 state "Gagal menghapus").
+    const banner = await screen.findByRole('alert')
+    expect(banner.textContent).toContain(
+      'Exercise tidak dapat dihapus karena masih dipakai di workout.',
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Daftar exercise' })).toBeTruthy()
+    expect(screen.queryByText('Exercise dihapus.')).toBeNull()
+
+    await user.click(within(banner).getByRole('button', { name: 'Tutup' }))
+    expect(screen.queryByText('Exercise tidak dapat dihapus karena masih dipakai di workout.')).toBeNull()
+  })
+
+  it('exercise terpakai → item Hapus disabled + helper; tanpa konfirmasi', async () => {
+    h.isExerciseUsed.mockResolvedValue(true)
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Aksi Cable Fly' }))
+    await waitFor(() =>
+      expect(
+        screen.getByText('Tidak dapat dihapus karena sudah dipakai di workout.'),
+      ).toBeTruthy(),
+    )
+
+    const hapus = screen.getByRole('menuitem', { name: 'Hapus' })
+    expect(hapus.getAttribute('aria-disabled')).toBe('true')
+
+    await user.click(hapus)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(h.deleteExercise).not.toHaveBeenCalled()
   })
 })
