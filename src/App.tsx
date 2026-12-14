@@ -49,9 +49,11 @@ export default function App() {
                 <Route path="profile" element={<ProfilePage />} />
               </Route>
 
-              {/* Editor mode fokus (UI_UX D3/D8): di LUAR AppLayout */}
-              <Route path="workout/new" element={<WorkoutEditorPage />} />
-              <Route path="workout/:id/edit" element={<WorkoutEditorPage />} />
+              {/* Editor mode fokus (UI_UX D3/D8): di LUAR AppLayout.
+                  `key` per mode: ganti create ↔ edit harus remount
+                  agar state reducer diinisialisasi ulang (T2-10). */}
+              <Route path="workout/new" element={<WorkoutEditorPage key="create" />} />
+              <Route path="workout/:id/edit" element={<WorkoutEditorPage key="edit" />} />
             </Route>
 
             <Route path="*" element={<NotFoundPage />} />

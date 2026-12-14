@@ -1,0 +1,170 @@
+// ============================================================
+// EVOLTRA — uji WorkoutEditorPage (UI_UX_SPEC.md §6.3/§6.4,
+// backlog T2-10)
+//
+// useExercises di-mock (picker tidak menarik jaringan): halaman
+// diuji perilaku UI — judul per mode, ringkasan derivatif (N/A
+// saat tanpa external load), buka picker, pilih exercise → masuk
+// daftar + toast "X ditambahkan." (§6.4), id terpakai dikirim ke
+// picker. Perilaku reducer ada di editor-reducer.test.ts (29 tes);
+// perilaku picker ada di ExercisePicker.test.tsx (T2-02).
+// ============================================================
+
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '@/components/ui/Toast'
+import type { AsyncState } from '@/hooks/useAsync'
+import type { Exercise } from '@/types/domain'
+
+const h = vi.hoisted(() => ({
+  useExercises: vi.fn(),
+}))
+
+vi.mock('@/hooks/useExercises', () => ({
+  useExercises: h.useExercises,
+}))
+
+import { WorkoutEditorPage } from './WorkoutEditorPage'
+
+const BENCH: Exercise = {
+  id: 'e-bench',
+  name: 'Bench Press',
+  category: 'weight_training',
+  trackingType: 'weighted',
+  isCustom: false,
+}
+
+const PUSHUP: Exercise = {
+  id: 'e-pushup',
+  name: 'Push-up',
+  category: 'calisthenics',
+  trackingType: 'bodyweight',
+  isCustom: false,
+}
+
+const data = (daftar: Exercise[]): AsyncState<Exercise[]> => ({
+  data: daftar,
+  loading: false,
+  error: null,
+  refetch: vi.fn(),
+})
+
+const buka = (path = '/workout/new') =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <ToastProvider>
+        <Routes>
+          <Route path="/workout/new" element={<WorkoutEditorPage />} />
+          <Route path="/workout/:id/edit" element={<WorkoutEditorPage />} />
+        </Routes>
+      </ToastProvider>
+    </MemoryRouter>,
+  )
+
+/** Klik item exercise di dalam picker yang sedang terbuka. */
+const pilihDiPicker = async (user: ReturnType<typeof userEvent.setup>, nama: string) => {
+  await screen.findByRole('list', { name: 'Daftar exercise' })
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${nama}`) }))
+}
+
+const ringkasan = () => screen.getByLabelText('Ringkasan sesi')
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  h.useExercises.mockReturnValue(data([BENCH, PUSHUP]))
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('WorkoutEditorPage — judul & state awal per mode (T2-10)', () => {
+  it('mode create: judul "Workout Baru" + ringkasan 0/0 + Volume N/A', () => {
+    buka('/workout/new')
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Workout Baru' })).toBeTruthy()
+    expect(ringkasan().textContent).toContain('0 exercise')
+    expect(ringkasan().textContent).toContain('0 set')
+    // Tanpa external load → N/A, BUKAN 0 kg (§7.1/§7.6).
+    expect(ringkasan().textContent).toContain('N/A')
+    expect(ringkasan().textContent).not.toContain('0 kg')
+  })
+
+  it('mode edit: judul "Edit Workout" + state kosong (data menyusul T2-17)', () => {
+    buka('/workout/abc123/edit')
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit Workout' })).toBeTruthy()
+    expect(ringkasan().textContent).toContain('0 exercise')
+    expect(ringkasan().textContent).toContain('N/A')
+  })
+
+  // Nilai default nama & tanggal create ("Workout 5 Des 2026" /
+  // hari ini lokal) berada di state, belum dirender sebagai field
+  // (SessionForm = T2-11) → diuji di draftAwal
+  // (editor-reducer.test.ts).
+})
+
+describe('WorkoutEditorPage — tambah exercise dari picker (§6.4)', () => {
+  it('klik Tambah Exercise → picker terbuka (dialog O01)', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Daftar exercise' })).toBeTruthy()
+  })
+
+  it('pilih exercise → masuk daftar + toast "X ditambahkan." + ringkasan naik', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+
+    // Sheet tertutup, exercise di akhir daftar dengan 1 set kosong.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('list', { name: 'Exercise dalam sesi' })).toBeTruthy()
+    expect(screen.getByText(/1\. Bench Press/)).toBeTruthy()
+    expect(screen.getByText('1 set')).toBeTruthy()
+
+    // Toast §6.4 langkah 5.
+    expect(screen.getByText('Bench Press ditambahkan.')).toBeTruthy()
+
+    // Ringkasan ikut berubah; set belum berisi beban → N/A.
+    expect(ringkasan().textContent).toContain('1 exercise')
+    expect(ringkasan().textContent).toContain('N/A')
+  })
+
+  it('exercise kedua masuk di AKHIR daftar (order bertambah)', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await user.click(await screen.findByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Push-up')
+
+    const teks = screen.getByRole('list', { name: 'Exercise dalam sesi' }).textContent ?? ''
+    expect(teks.indexOf('Bench Press')).toBeLessThan(teks.indexOf('Push-up'))
+    expect(ringkasan().textContent).toContain('2 exercise')
+    expect(ringkasan().textContent).toContain('2 set')
+  })
+
+  it('exercise yang sama boleh ditambah dua kali (Q6) + "Sudah ada di sesi ini"', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+
+    // Buka lagi: id yang sudah terpakai ditandai halus (§6.4).
+    await user.click(await screen.findByRole('button', { name: 'Tambah Exercise' }))
+    expect(await screen.findByText('Sudah ada di sesi ini')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /^Bench Press/ }))
+    expect(ringkasan().textContent).toContain('2 exercise')
+  })
+})

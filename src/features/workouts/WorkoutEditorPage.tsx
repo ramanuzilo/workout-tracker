@@ -1,31 +1,134 @@
 // ============================================================
 // EVOLTRA — WorkoutEditorPage (UI_UX_SPEC.md §6.3 P03/P04,
-// TECH_SPEC.md §8.1, §8.2)
+// TECH_SPEC.md §8.1, §8.5, backlog T2-10)
 //
-// PLACEHOLDER (T1-16): route editor adalah MODE FOKUS (D3/D8) —
-// dirender di luar AppLayout, jadi halaman ini membungkus dirinya
-// sendiri (tanpa bottom nav/top nav).
+// Route editor adalah MODE FOKUS (D3/D8) — dirender di luar
+// AppLayout, jadi halaman ini membungkus dirinya sendiri (tanpa
+// bottom nav/top nav). Navigasi keluar hanya lewat header editor
+// (kembali) + konfirmasi buang draft (T2-15).
 //
-// Judul mengikuti wireframe §6.3: "Workout Baru" (create) /
-// "Edit Workout" (edit). Konten sungguhan (nama, tanggal, catatan,
-// blok exercise, sticky save bar) diisi pada task editor.
+// Cakupan T2-10:
+// - `useReducer` editor dengan action §8.5 (editor-reducer.ts).
+// - Mode create: nama default + tanggal hari ini (§7.4/D7);
+//   mode edit: state kosong sampai T2-17 memuat data (`init`).
+// - Tombol **Tambah Exercise** membuka `ExercisePicker` (O01,
+//   T2-02); pilih → `addExercise` (1 set kosong) + toast
+//   **"X ditambahkan."** (§6.4 "Interaksi tambah"; pindah fokus ke
+//   input reps menyusul bersama ExerciseBlock di T2-12).
+// - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
+//   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
+//   (§7.1/§7.6, acceptance T2-10).
+//
+// TODO(T2-11): `SessionForm` — field nama (maxLength 100),
+// tanggal (`type=date`), catatan opsional dengan error inline.
+// TODO(T2-12): `ExerciseBlock`/`SetRow` menggantikan daftar
+// sementara; fokus ke input reps set pertama setelah tambah.
+// TODO(T2-16): ringkasan pindah ke sticky save bar mobile (D8) +
+// tombol simpan di header desktop.
 // ============================================================
 
+import { useReducer, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { useToast } from '@/components/ui/Toast'
+import { formatNumberID } from '@/lib/calculations'
+import type { Exercise } from '@/types/domain'
+import { ExercisePicker } from './components/ExercisePicker'
+import { draftAwal, editorReducer, ringkasanDraft, type EditorMode } from './editor-reducer'
+
+const IKON_TAMBAH = (
+  <svg
+    aria-hidden="true"
+    className="h-5 w-5"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+  >
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+)
 
 export function WorkoutEditorPage() {
   const { id } = useParams()
-  const judul = id ? 'Edit Workout' : 'Workout Baru'
+  const mode: EditorMode = id ? 'edit' : 'create'
+  const judul = mode === 'edit' ? 'Edit Workout' : 'Workout Baru'
+
+  const [draft, dispatch] = useReducer(editorReducer, mode, draftAwal)
+  const [pickerTerbuka, setPickerTerbuka] = useState(false)
+  const toast = useToast()
+
+  const ringkasan = ringkasanDraft(draft)
+  const teksVolume =
+    ringkasan.volume === null ? 'N/A' : `${formatNumberID(ringkasan.volume)} kg`
+
+  // §6.4 "Interaksi tambah": exercise masuk di akhir daftar (1 set
+  // kosong) + toast singkat. Duplikat dibolehkan (Q6).
+  const tambahExercise = (exercise: Exercise) => {
+    dispatch({ type: 'addExercise', exercise })
+    toast.success(`${exercise.name} ditambahkan.`)
+  }
 
   return (
-    <div className="min-h-screen bg-bg pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       <div className="mx-auto w-full max-w-5xl px-4">
         <header className="mb-4">
           <h1 className="text-xl font-bold text-ink">{judul}</h1>
         </header>
 
-        {/* TODO: konten editor (§6.3) — header [←]/judul/aksi simpan,
-            form sesi, blok exercise, dan sticky save bar mobile (§8.2). */}
+        {/* Ringkasan derivatif (§8.5 "secara derivatif"): hitungan
+            langsung mengikuti state; `null` → N/A, bukan 0 (§7.1).
+            TODO(T2-16): pindah ke sticky save bar (D8). */}
+        <div
+          aria-label="Ringkasan sesi"
+          className="mb-4 rounded-card border border-line bg-surface px-3 py-2 text-sm text-ink-muted"
+        >
+          {ringkasan.exerciseCount} exercise · {ringkasan.setCount} set · Volume:{' '}
+          <span className="font-semibold text-ink">{teksVolume}</span>
+        </div>
+
+        {/* Daftar exercise sementara — urutan = posisi state.
+            TODO(T2-12): ganti dengan ExerciseBlock + SetRow. */}
+        {draft.exercises.length > 0 && (
+          <ul aria-label="Exercise dalam sesi" className="mb-4 space-y-2">
+            {draft.exercises.map((entry, indeks) => (
+              <li
+                key={`${entry.exerciseId}-${indeks}`}
+                className="flex items-center justify-between rounded-card border border-line bg-surface px-3 py-3"
+              >
+                <span className="min-w-0">
+                  <span className="font-semibold text-ink">
+                    {indeks + 1}. {entry.exercise?.name ?? ''}
+                  </span>
+                  <span className="ml-2 text-sm text-ink-muted">
+                    {entry.sets.length} set
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Pemicu picker (§6.3 wireframe: dashed, full width). */}
+        <button
+          type="button"
+          onClick={() => setPickerTerbuka(true)}
+          className={[
+            'flex w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-line',
+            'px-4 py-4 text-sm font-semibold text-ink transition-colors hover:border-primary hover:text-primary',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+          ].join(' ')}
+        >
+          {IKON_TAMBAH}
+          Tambah Exercise
+        </button>
+
+        <ExercisePicker
+          open={pickerTerbuka}
+          onClose={() => setPickerTerbuka(false)}
+          onSelect={tambahExercise}
+          usedExerciseIds={draft.exercises.map((entry) => entry.exerciseId)}
+        />
       </div>
     </div>
   )
