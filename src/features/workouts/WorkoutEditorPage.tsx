@@ -7,7 +7,7 @@
 // bottom nav/top nav). Navigasi keluar hanya lewat header editor
 // (kembali) + konfirmasi buang draft (T2-15).
 //
-// Cakupan T2-10:
+// Cakupan T2-10/T2-11:
 // - `useReducer` editor dengan action §8.5 (editor-reducer.ts).
 // - Mode create: nama default + tanggal hari ini (§7.4/D7);
 //   mode edit: state kosong sampai T2-17 memuat data (`init`).
@@ -15,16 +15,18 @@
 //   T2-02); pilih → `addExercise` (1 set kosong) + toast
 //   **"X ditambahkan."** (§6.4 "Interaksi tambah"; pindah fokus ke
 //   input reps menyusul bersama ExerciseBlock di T2-12).
+// - **`SessionForm`** (T2-11): info sesi (nama/tanggal/catatan)
+//   terhubung ke reducer; validasi inline + fokus field pertama
+//   yang salah saat submit (§8.8).
 // - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
 //   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
 //   (§7.1/§7.6, acceptance T2-10).
 //
-// TODO(T2-11): `SessionForm` — field nama (maxLength 100),
-// tanggal (`type=date`), catatan opsional dengan error inline.
 // TODO(T2-12): `ExerciseBlock`/`SetRow` menggantikan daftar
 // sementara; fokus ke input reps set pertama setelah tambah.
-// TODO(T2-16): ringkasan pindah ke sticky save bar mobile (D8) +
-// tombol simpan di header desktop.
+// TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout;
+// ringkasan pindah ke sticky save bar mobile (D8) + tombol simpan
+// di header desktop.
 // ============================================================
 
 import { useReducer, useState } from 'react'
@@ -33,6 +35,7 @@ import { useToast } from '@/components/ui/Toast'
 import { formatNumberID } from '@/lib/calculations'
 import type { Exercise } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
+import { SessionForm, type SessionFormPatch } from './components/SessionForm'
 import { draftAwal, editorReducer, ringkasanDraft, type EditorMode } from './editor-reducer'
 
 const IKON_TAMBAH = (
@@ -69,12 +72,31 @@ export function WorkoutEditorPage() {
     toast.success(`${exercise.name} ditambahkan.`)
   }
 
+  // Patch SessionForm → action reducer §8.5 (hanya field yang
+  // berubah dikirim).
+  const ubahForm = (patch: SessionFormPatch) => {
+    if (patch.name !== undefined) dispatch({ type: 'setName', value: patch.name })
+    if (patch.workoutDate !== undefined) dispatch({ type: 'setDate', value: patch.workoutDate })
+    if (patch.notes !== undefined) dispatch({ type: 'setNotes', value: patch.notes })
+  }
+
   return (
     <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       <div className="mx-auto w-full max-w-5xl px-4">
         <header className="mb-4">
           <h1 className="text-xl font-bold text-ink">{judul}</h1>
         </header>
+
+        {/* Info sesi (§6.3 "Anatomi"): nama default terisi di mode
+            create (draftAwal), tanggal hari ini; catatan di balik
+            disclosure. Validasi inline + fokus field pertama salah
+            (T2-11). TODO(T2-16): `onValidSubmit` → simpan workout. */}
+        <SessionForm
+          name={draft.name}
+          workoutDate={draft.workoutDate}
+          notes={draft.notes}
+          onChange={ubahForm}
+        />
 
         {/* Ringkasan derivatif (§8.5 "secara derivatif"): hitungan
             langsung mengikuti state; `null` → N/A, bukan 0 (§7.1).

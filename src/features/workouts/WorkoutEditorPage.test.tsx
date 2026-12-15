@@ -10,7 +10,7 @@
 // perilaku picker ada di ExercisePicker.test.tsx (T2-02).
 // ============================================================
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -104,6 +104,44 @@ describe('WorkoutEditorPage — judul & state awal per mode (T2-10)', () => {
   // hari ini lokal) berada di state, belum dirender sebagai field
   // (SessionForm = T2-11) → diuji di draftAwal
   // (editor-reducer.test.ts).
+})
+
+describe('WorkoutEditorPage — SessionForm terpasang (T2-11)', () => {
+  it('mode create: field nama terisi default tanggal (A1/D7) + tanggal hari ini', () => {
+    buka('/workout/new')
+
+    const nama = screen.getByLabelText('Nama workout') as HTMLInputElement
+    // Pola §7.4: "Workout {d MMM yyyy}" — tanggal mesin bisa berbeda
+    // per environment, jadi dicocokkan pola, bukan literal.
+    expect(nama.value).toMatch(/^Workout \d{1,2} [A-Z][a-z]{2} \d{4}$/)
+
+    const tanggal = screen.getByLabelText('Tanggal') as HTMLInputElement
+    const hari = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const isoLokal = `${hari.getFullYear()}-${pad(hari.getMonth() + 1)}-${pad(hari.getDate())}`
+    expect(tanggal.value).toBe(isoLokal)
+  })
+
+  it('edit: field nama & tanggal kosong sampai data server dimuat (T2-17)', () => {
+    buka('/workout/abc123/edit')
+
+    expect((screen.getByLabelText('Nama workout') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Tanggal') as HTMLInputElement).value).toBe('')
+  })
+
+  it('mengetik nama memperbarui state editor (terhubung ke reducer §8.5)', async () => {
+    const user = userEvent.setup()
+    buka('/workout/new')
+
+    const nama = screen.getByLabelText('Nama workout') as HTMLInputElement
+    await user.clear(nama)
+    await user.type(nama, 'Leg Day')
+
+    expect(nama.value).toBe('Leg Day')
+    // Submit valid tidak error → tidak ada alert inline.
+    fireEvent.submit(nama.closest('form')!)
+    expect(screen.queryAllByRole('alert')).toHaveLength(0)
+  })
 })
 
 describe('WorkoutEditorPage — tambah exercise dari picker (§6.4)', () => {
