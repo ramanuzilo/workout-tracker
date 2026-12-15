@@ -7,7 +7,7 @@
 // bottom nav/top nav). Navigasi keluar hanya lewat header editor
 // (kembali) + konfirmasi buang draft (T2-15).
 //
-// Cakupan T2-10/T2-11/T2-12:
+// Cakupan T2-10/T2-11/T2-12/T2-13:
 // - `useReducer` editor dengan action §8.5 (editor-reducer.ts).
 // - Mode create: nama default + tanggal hari ini (§7.4/D7);
 //   mode edit: state kosong sampai T2-17 memuat data (`init`).
@@ -21,25 +21,35 @@
 // - **`ExerciseBlock` + `SetRow`** (T2-12): render set per
 //   `tracking_type` (§7.7), volume per exercise (`null` → N/A),
 //   dua render kartu/tabel (D4).
+// - **Aksi set** (T2-13): Tambah Set (`addSet`), Salin set
+//   terakhir (set terakhir yang terisi → set baru; bodyweight
+//   dipaksa 0), Hapus set (`removeSet`) + toast **"Set dihapus."**
+//   ber-**Urungkan** 5 detik (§6.3/§11).
 // - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
 //   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
 //   (§7.1/§7.6, acceptance T2-10).
 //
-// TODO(T2-13): aksi Tambah Set / Salin set terakhir + hapus set.
 // TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout;
 // ringkasan pindah ke sticky save bar mobile (D8) + tombol simpan
 // di header desktop.
 // ============================================================
 
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useToast } from '@/components/ui/Toast'
 import { formatNumberID } from '@/lib/calculations'
-import type { Exercise } from '@/types/domain'
+import type { Exercise, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
 import { SessionForm, type SessionFormPatch } from './components/SessionForm'
-import { draftAwal, editorReducer, ringkasanDraft, type EditorMode } from './editor-reducer'
+import {
+  draftAwal,
+  editorReducer,
+  ringkasanDraft,
+  setSalinanTerakhir,
+  sisipkanSet,
+  type EditorMode,
+} from './editor-reducer'
 
 const IKON_TAMBAH = (
   <svg
@@ -86,6 +96,47 @@ export function WorkoutEditorPage() {
     dispatch({ type: 'addExercise', exercise })
     toast.success(`${exercise.name} ditambahkan.`)
     setFokusSet(indeksBaru)
+  }
+
+  // Draft terkini untuk Undo hapus set (§6.3: 5 detik) — agar
+  // perubahan lain di jendela tersebut tidak ikut hilang.
+  const draftRef = useRef<SessionDraft>(draft)
+  useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
+
+  // --- Aksi set (T2-13, §6.3 "Set row — aturan interaksi") ---
+
+  /** Tambah Set: satu baris KOSONG di bawah, tanpa menyalin nilai. */
+  const tambahSet = (exerciseIndex: number) => {
+    dispatch({ type: 'addSet', exerciseIndex })
+  }
+
+  /** Hapus set: langsung hapus (tanpa dialog) + toast Urungkan. */
+  const hapusSet = (exerciseIndex: number, setIndex: number) => {
+    const set = draft.exercises[exerciseIndex]?.sets[setIndex]
+    if (!set) return
+    dispatch({ type: 'removeSet', exerciseIndex, setIndex })
+    toast.undo('Set dihapus.', () => {
+      // Kembalikan ke posisi semula di atas draft TERKINI.
+      dispatch({ type: 'reset', draft: sisipkanSet(draftRef.current, exerciseIndex, setIndex, set) })
+    })
+  }
+
+  /**
+   * Salin set terakhir: set baru berisi reps/weight dari set
+   * terakhir yang terisi (§6.3); bodyweight dipaksa `weight = 0`
+   * (§7.7/§8.5). Komposisi `addSet` + `updateSet` — kontrak action
+   * §8.5 tidak ditambah.
+   */
+  const salinSetTerakhir = (exerciseIndex: number) => {
+    const entry = draft.exercises[exerciseIndex]
+    if (!entry) return
+    const salinan = setSalinanTerakhir(entry)
+    if (!salinan) return
+    const setIndex = entry.sets.length
+    dispatch({ type: 'addSet', exerciseIndex })
+    dispatch({ type: 'updateSet', exerciseIndex, setIndex, patch: salinan })
   }
 
   // Patch SessionForm → action reducer §8.5 (hanya field yang
@@ -140,6 +191,9 @@ export function WorkoutEditorPage() {
                   onChangeSet={(setIndex, patch) =>
                     dispatch({ type: 'updateSet', exerciseIndex: indeks, setIndex, patch })
                   }
+                  onTambahSet={() => tambahSet(indeks)}
+                  onHapusSet={(setIndex) => hapusSet(indeks, setIndex)}
+                  onSalinSetTerakhir={() => salinSetTerakhir(indeks)}
                 />
               ) : null, // T2-17 mengisi `exercise` saat memuat data edit
             )}

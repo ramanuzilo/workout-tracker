@@ -48,10 +48,16 @@ function Harness({
   entry,
   fokusSet,
   onChangeSet,
+  onTambahSet,
+  onHapusSet,
+  onSalinSetTerakhir,
 }: {
   entry: WorkoutExercise
   fokusSet?: boolean
   onChangeSet: (i: number, patch: Partial<WorkoutSet>) => void
+  onTambahSet: () => void
+  onHapusSet: (i: number) => void
+  onSalinSetTerakhir: () => void
 }) {
   const [sets, setSets] = useState(entry.sets)
   return (
@@ -63,15 +69,30 @@ function Harness({
         onChangeSet(i, patch)
         setSets((prev) => prev.map((s, k) => (k === i ? { ...s, ...patch } : s)))
       }}
+      onTambahSet={onTambahSet}
+      onHapusSet={onHapusSet}
+      onSalinSetTerakhir={onSalinSetTerakhir}
     />
   )
 }
 
-/** Render block; kembalikan spy `onChangeSet(exerciseIndex…)`. */
+/** Render block; kembalikan spy aksi (§6.3) + `onChangeSet`. */
 function renderBlok(entry: WorkoutExercise, props: { fokusSet?: boolean } = {}) {
   const onChangeSet = vi.fn()
-  render(<Harness entry={entry} onChangeSet={onChangeSet} {...props} />)
-  return { onChangeSet }
+  const onTambahSet = vi.fn()
+  const onHapusSet = vi.fn()
+  const onSalinSetTerakhir = vi.fn()
+  render(
+    <Harness
+      entry={entry}
+      onChangeSet={onChangeSet}
+      onTambahSet={onTambahSet}
+      onHapusSet={onHapusSet}
+      onSalinSetTerakhir={onSalinSetTerakhir}
+      {...props}
+    />,
+  )
+  return { onChangeSet, onTambahSet, onHapusSet, onSalinSetTerakhir }
 }
 
 const semuaReps = () => screen.getAllByLabelText('Reps set 1')
@@ -103,7 +124,7 @@ describe('ExerciseBlock — tampilan & D4 (dua render)', () => {
     expect(tabel).toBeTruthy()
     expect(tabel?.parentElement?.className).toContain('hidden md:block')
     expect(tabel?.querySelector('caption')?.className).toContain('sr-only')
-    expect(tabel?.querySelectorAll('th[scope="col"]').length).toBe(3)
+    expect(tabel?.querySelectorAll('th[scope="col"]').length).toBe(4) // Set/Reps/Beban/Aksi
     expect(tabel?.querySelector('tbody th[scope="row"]')?.textContent).toBe('1')
 
     // Dua render, data sama: input reps & beban masing-masing 2x.
@@ -177,14 +198,17 @@ describe('SetRow — perilaku per tracking_type (§7.7)', () => {
     expect((reps[0] as HTMLInputElement).value).toBe('1.2.3')
   })
 
-  it('bodyweight: TIDAK merender field beban (hanya tanda "Tanpa beban")', () => {
+  it('bodyweight: TIDAK ada kolom/field beban (wireframe §6.3 "Set Reps [🗑]")', () => {
     const { onChangeSet } = renderBlok(buatEntry('bodyweight', [buatSet(1, 12, 0)]))
 
     // Tanpa input beban sama sekali di kedua varian render →
     // tidak mungkin menyimpan nilai selain 0.
     expect(tanpaBeban()).toHaveLength(0)
-    expect(screen.getAllByText('Tanpa beban')).toHaveLength(2)
-    expect(screen.getAllByText('—')).toHaveLength(2)
+    // Header kolom beban juga tidak dirender (kartu & tabel).
+    expect(screen.queryByText('Beban (kg)')).toBeNull()
+    // Baris hanya berisi nomor + reps + aksi hapus.
+    expect(screen.getAllByLabelText('Reps set 1')).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Hapus set 1' })).toHaveLength(2)
 
     // Reps tetap bisa diubah.
     fireEvent.change(semuaReps()[0], { target: { value: '15' } })
@@ -259,6 +283,79 @@ describe('ExerciseBlock — fokus otomatis (§6.3 "Default & asumsi")', () => {
   })
 })
 
+describe('ExerciseBlock — aksi set (T2-13, §6.3 "Set row — aturan interaksi")', () => {
+  it('Tambah Set tampil walau exercise masih 0 set → onTambahSet', () => {
+    const { onTambahSet } = renderBlok(buatEntry('weighted', []))
+
+    const tombol = screen.getByRole('button', { name: 'Tambah Set' })
+    expect(tombol).toBeTruthy()
+    fireEvent.click(tombol)
+    expect(onTambahSet).toHaveBeenCalledTimes(1)
+  })
+
+  it('baris aksi TIDAK terduplikasi D4: tepat satu "Tambah Set" & satu "Salin set terakhir"', () => {
+    const { onTambahSet, onSalinSetTerakhir } = renderBlok(
+      buatEntry('weighted', [buatSet(1, 10, 40)]),
+    )
+
+    const tambah = screen.getAllByRole('button', { name: 'Tambah Set' })
+    expect(tambah).toHaveLength(1) // di luar kedua varian render
+    fireEvent.click(tambah[0])
+    expect(onTambahSet).toHaveBeenCalledTimes(1)
+
+    const salin = screen.getAllByRole('button', { name: 'Salin set terakhir' })
+    expect(salin).toHaveLength(1)
+    fireEvent.click(salin[0])
+    expect(onSalinSetTerakhir).toHaveBeenCalledTimes(1)
+  })
+
+  it('Hapus set: ikon per baris (44×44, aria-label) → onHapusSet(index)', () => {
+    const { onHapusSet } = renderBlok(
+      buatEntry('weighted', [buatSet(1, 10, 40), buatSet(2, 8, 30)]),
+    )
+
+    // Dua varian render → 2 tombol per nomor set; yang terlihat
+    // hanya satu (elemen display:none tidak interaktif).
+    expect(screen.getAllByRole('button', { name: 'Hapus set 1' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Hapus set 2' })).toHaveLength(2)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Hapus set 2' })[0])
+    expect(onHapusSet).toHaveBeenCalledWith(1)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Hapus set 1' })[1])
+    expect(onHapusSet).toHaveBeenCalledWith(0)
+  })
+
+  it('tabel desktop punya kolom aksi (th sr-only "Aksi")', () => {
+    renderBlok(buatEntry('weighted', [buatSet(1, 10, 40)]))
+
+    const tabel = document.querySelector('table')
+    const thAksi = tabel?.querySelectorAll('th[scope="col"]')[3]
+    expect(thAksi?.querySelector('.sr-only')?.textContent).toBe('Aksi')
+    expect(tabel?.querySelectorAll('tbody button').length).toBe(1)
+  })
+
+  it('"Salin set terakhir" TIDAK tampil bila semua set masih kosong', () => {
+    renderBlok(buatEntry('weighted', [buatSet(1, 0, 0), buatSet(2, 0, 0)]))
+
+    expect(screen.queryByRole('button', { name: 'Salin set terakhir' })).toBeNull()
+  })
+
+  it('"Salin set terakhir" tampil setelah ada set berisi → onSalinSetTerakhir', () => {
+    const { onChangeSet, onSalinSetTerakhir } = renderBlok(
+      buatEntry('weighted', [buatSet(1, 0, 0)]),
+    )
+    expect(screen.queryByRole('button', { name: 'Salin set terakhir' })).toBeNull()
+
+    fireEvent.change(semuaReps()[0], { target: { value: '10' } })
+    expect(onChangeSet).toHaveBeenCalledWith(0, { reps: 10 })
+
+    const tombol = screen.getAllByRole('button', { name: 'Salin set terakhir' })
+    expect(tombol).toHaveLength(1) // baris aksi di luar kedua varian render
+    fireEvent.click(tombol[0])
+    expect(onSalinSetTerakhir).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('ExerciseBlock — aksesibilitas (§9.3)', () => {
   it('input reps/beban punya aria-label "Reps set N" / "Beban (kg) set N"', () => {
     render(
@@ -267,6 +364,9 @@ describe('ExerciseBlock — aksesibilitas (§9.3)', () => {
           nomor={1}
           entry={buatEntry('weighted', [buatSet(1, 10, 40), buatSet(2, 8, 30)])}
           onChangeSet={vi.fn()}
+          onTambahSet={vi.fn()}
+          onHapusSet={vi.fn()}
+          onSalinSetTerakhir={vi.fn()}
         />
       </ul>,
     )

@@ -25,7 +25,7 @@
 
 import { sessionVolume } from '@/lib/calculations'
 import { defaultSessionName, todayISO } from '@/lib/date'
-import type { Exercise, PreviousSet, SessionDraft, WorkoutSet } from '@/types/domain'
+import type { Exercise, PreviousSet, SessionDraft, WorkoutExercise, WorkoutSet } from '@/types/domain'
 
 export type EditorAction =
   | { type: 'init'; draft: SessionDraft }
@@ -159,6 +159,58 @@ export function editorReducer(state: SessionDraft, action: EditorAction): Sessio
     default:
       return state
   }
+}
+
+// ------------------------------------------------------------
+// Helper aksi editor (T2-13) — tanpa menambah action type di
+// kontrak §8.5
+// ------------------------------------------------------------
+
+/**
+ * Nilai untuk tombol **Salin set terakhir** (UI_UX §6.3): set
+ * terakhir **yang terisi** (reps atau weight > 0) pada exercise
+ * yang sama, menjadi set BARU (append — dapat diedit).
+ *
+ * - `bodyweight` → `weight` dipaksa `0` (§7.7/§8.5).
+ * - `null` bila belum ada set berisi → tombol tidak dirender
+ *   ("hanya muncul bila ada minimal satu set berisi nilai").
+ */
+export function setSalinanTerakhir(entry: WorkoutExercise): { reps: number; weight: number } | null {
+  const bodyweight = entry.exercise?.trackingType === 'bodyweight'
+  for (let i = entry.sets.length - 1; i >= 0; i--) {
+    const set = entry.sets[i]
+    if (set.reps > 0 || set.weight > 0) {
+      return { reps: set.reps, weight: bodyweight ? 0 : set.weight }
+    }
+  }
+  return null
+}
+
+/**
+ * Kembalikan set yang baru dihapus ke posisi semula — dipakai
+ * **Undo** toast "Set dihapus." (§6.3, §11: 5 detik).
+ *
+ * Basisnya draft **terkini** (`draftRef` di halaman), bukan
+ * snapshot lama, sehingga perubahan lain di jendela 5 detik tidak
+ * ikut hilang. Dilakukan lewat aksi `reset` yang sudah ada di
+ * kontrak §8.5 (ganti seluruh state dengan draft yang diberikan).
+ * `turunkanUrut()` menghitung ulang nomor set (1..n).
+ */
+export function sisipkanSet(
+  draft: SessionDraft,
+  exerciseIndex: number,
+  setIndex: number,
+  set: WorkoutSet,
+): SessionDraft {
+  if (!ada(draft.exercises.length, exerciseIndex)) return draft
+  const entry = draft.exercises[exerciseIndex]
+  const posisi = Math.min(Math.max(setIndex, 0), entry.sets.length)
+  const exercises = [...draft.exercises]
+  exercises[exerciseIndex] = {
+    ...entry,
+    sets: [...entry.sets.slice(0, posisi), { ...set }, ...entry.sets.slice(posisi)],
+  }
+  return turunkanUrut({ ...draft, exercises })
 }
 
 // ------------------------------------------------------------

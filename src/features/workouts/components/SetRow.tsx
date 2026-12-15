@@ -28,13 +28,47 @@
 // "Set" (header kolom / `sr-only`), input reps & beban memakai
 // `aria-label` "Reps set N" / "Beban (kg) set N", `aria-invalid`
 // + `aria-describedby` saat error (§9.3).
+//
+// T2-13 (aturan interaksi §6.3): kolom keempat berisi ikon **Hapus
+// set** 44×44 px (`aria-label` "Hapus set N") — langsung hapus tanpa
+// dialog, dengan **Urungkan** di toast (dihandler di halaman).
+// Kolom beban Dibuang sama sekali untuk `bodyweight` (wireframe §6.3
+// menampilkan hanya "Set Reps [🗑]" untuk Push-up).
 // ============================================================
 
 import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import type { TrackingType, WorkoutSet } from '@/types/domain'
 import { validateReps, validateWeight } from '@/lib/validation'
+import { IconButton } from '@/components/ui/Button'
 
 export type SetRowVarian = 'tabel' | 'kartu'
+
+/**
+ * Template grid baris kartu mobile — dipakai SetRow DAN header
+ * kolom di ExerciseBlock agar sejajar. `bodyweight` tanpa kolom
+ * beban (wireframe §6.3).
+ */
+export function kolomKartu(pakaiBeban: boolean): string {
+  return pakaiBeban
+    ? 'grid grid-cols-[2.5rem_1fr_1fr_2.75rem] gap-2'
+    : 'grid grid-cols-[2.5rem_1fr_2.75rem] gap-2'
+}
+
+const IKON_HAPUS = (
+  <svg
+    aria-hidden="true"
+    className="h-5 w-5"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    <path d="M10 11v6M14 11v6" />
+  </svg>
+)
 
 export interface SetRowProps {
   varian: SetRowVarian
@@ -44,6 +78,8 @@ export interface SetRowProps {
   weight: number
   trackingType: TrackingType
   onChange: (patch: Partial<WorkoutSet>) => void
+  /** Hapus set baris ini (§6.3: tanpa dialog + toast Urungkan). */
+  onHapus: () => void
   /**
    * Fokus ke input reps saat mount (§6.3 "Default & asumsi":
    * fokus otomatis ke field reps set pertama setelah exercise
@@ -164,7 +200,16 @@ function Field({
 // SetRow
 // ------------------------------------------------------------
 
-export function SetRow({ varian, nomor, reps, weight, trackingType, onChange, autoFokus }: SetRowProps) {
+export function SetRow({
+  varian,
+  nomor,
+  reps,
+  weight,
+  trackingType,
+  onChange,
+  onHapus,
+  autoFokus,
+}: SetRowProps) {
   const baseId = useId()
   const idReps = `${baseId}-reps`
   const errReps = `${baseId}-reps-err`
@@ -246,12 +291,16 @@ export function SetRow({ varian, nomor, reps, weight, trackingType, onChange, au
       onInput={ubahBeban}
       onBlur={semakBeban}
     />
-  ) : (
-    // bodyweight: tanpa field; ditandai untuk screen reader (§7.7).
-    <span className="block text-center text-ink-muted">
-      <span className="sr-only">Tanpa beban</span>
-      <span aria-hidden="true">—</span>
-    </span>
+  ) : null // bodyweight: kolom beban tidak dirender sama sekali (§6.3)
+
+  const tombolHapus = (
+    <IconButton
+      label={`Hapus set ${nomor}`}
+      icon={IKON_HAPUS}
+      variant="ghost"
+      onClick={onHapus}
+      className="text-ink-muted hover:text-danger"
+    />
   )
 
   if (varian === 'tabel') {
@@ -261,20 +310,22 @@ export function SetRow({ varian, nomor, reps, weight, trackingType, onChange, au
           {nomor}
         </th>
         <td className="py-1 pr-2 align-top">{selReps}</td>
-        <td className="py-1 align-top">{selBeban}</td>
+        {pakaiBeban && <td className="py-1 pr-2 align-top">{selBeban}</td>}
+        <td className="py-1 text-right align-middle">{tombolHapus}</td>
       </tr>
     )
   }
 
-  // Kartu mobile: grid 3 kolom sejajar dengan header "Set/Reps/Beban".
+  // Kartu mobile: grid sejajar dengan header "Set/Reps/[Beban]/aksi".
   return (
-    <div className="grid grid-cols-[2.5rem_1fr_1fr] items-start gap-2 py-1">
+    <div className={`${kolomKartu(pakaiBeban)} items-start py-1`}>
       <span className="self-center text-center text-sm font-medium text-ink">
         <span className="sr-only">Set </span>
         {nomor}
       </span>
       <div className="min-w-0">{selReps}</div>
-      <div className="min-w-0">{selBeban}</div>
+      {pakaiBeban && <div className="min-w-0">{selBeban}</div>}
+      <div className="flex justify-end">{tombolHapus}</div>
     </div>
   )
 }

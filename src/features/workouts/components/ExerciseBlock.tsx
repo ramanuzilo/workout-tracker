@@ -1,29 +1,35 @@
 // ============================================================
 // EVOLTRA — ExerciseBlock (UI_UX_SPEC.md §6.3 wireframe + "Anatomi",
-// TECH_SPEC.md §7.6, §7.7, backlog T2-12)
+// TECH_SPEC.md §7.6, §7.7, backlog T2-12/T2-13)
 //
 // Kartu satu exercise di editor: nomor urut + nama, meta kategori
 // · tipe tracking (label manusia, §6.12/D19), **volume per
-// exercise** (§7.6: `null` → `N/A`, bukan `0 kg`), dan daftar set.
+// exercise** (§7.6: `null` → `N/A`, bukan `0 kg`), daftar set, dan
+// aksi set (§6.3 "Set row — aturan interaksi").
 //
 // Dua render (keputusan D4: "kartu di mobile, tabel di desktop —
 // dua render, data sama"):
 // - `<768 px` → kartu + baris grid (`SetRow varian="kartu"`)
-// - `≥768 px` → `<table>` dengan header `Set / Reps / Beban (kg)`
-//   (`SetRow varian="tabel"`)
+// - `≥768 px` → `<table>` dengan header `Set / Reps / [Beban (kg)] /
+//   aksi` (`SetRow varian="tabel"`)
 // Keduanya dirender dengan kelas tampilan berlawanan (`md:hidden` /
 // `hidden md:block`) sehingga hanya satu yang terlihat & interaktif
-// (elemen `hidden` tidak dapat difokuskan).
+// (elemen `hidden` tidak dapat difokuskan). Baris aksi **satu** di
+// bawah keduanya (bukan duplikat).
 //
-// Cakupan T2-12: render + input reps/beban per `tracking_type` +
-// volume. Aksi (Tambah Set, Salin set terakhir, menu ⋯) menyusul
-// T2-13/T2-20.
+// Cakupan:
+// - T2-12: render + input reps/beban per `tracking_type` + volume.
+// - T2-13: **Tambah Set** (selalu), **Salin set terakhir** (hanya
+//   bila ada set berisi §6.3), ikon **Hapus set** per baris.
+//   Menu `⋯` (hapus exercise) menyusul T2-20.
 // ============================================================
 
 import type { WorkoutExercise, WorkoutSet } from '@/types/domain'
 import { exerciseVolume, formatNumberID } from '@/lib/calculations'
 import { LABEL_KATEGORI, LABEL_TRACKING } from '@/features/exercises/labels'
-import { SetRow } from './SetRow'
+import { setSalinanTerakhir } from '../editor-reducer'
+import { Button } from '@/components/ui/Button'
+import { SetRow, kolomKartu } from './SetRow'
 
 export interface ExerciseBlockProps {
   /** Nomor urut tampil (1-based, turunan dari posisi — §8.5). */
@@ -31,6 +37,12 @@ export interface ExerciseBlockProps {
   entry: WorkoutExercise
   /** `updateSet` reducer (§8.5) untuk set pada index ini. */
   onChangeSet: (setIndex: number, patch: Partial<WorkoutSet>) => void
+  /** Tambah satu set KOSONG di bawah (§8.5 `addSet`). */
+  onTambahSet: () => void
+  /** Hapus set ke-`setIndex` (tanpa dialog + toast Urungkan, §6.3). */
+  onHapusSet: (setIndex: number) => void
+  /** Salin set terakhir yang terisi ke set baru (§6.3). */
+  onSalinSetTerakhir: () => void
   /**
    * Fokus ke input reps set pertama saat exercise baru ditambahkan
    * (§6.3 "Default & asumsi"). Dikirim ke BARIS PERTAMA pada kedua
@@ -42,13 +54,55 @@ export interface ExerciseBlockProps {
 
 const KELAS_HEADER_KOL = 'pb-1 text-left text-sm font-medium text-ink-muted'
 
-export function ExerciseBlock({ nomor, entry, onChangeSet, fokusSet }: ExerciseBlockProps) {
+const IKON_TAMBAH = (
+  <svg
+    aria-hidden="true"
+    className="h-4 w-4"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+  >
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+)
+
+const IKON_SALIN = (
+  <svg
+    aria-hidden="true"
+    className="h-4 w-4"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </svg>
+)
+
+export function ExerciseBlock({
+  nomor,
+  entry,
+  onChangeSet,
+  onTambahSet,
+  onHapusSet,
+  onSalinSetTerakhir,
+  fokusSet,
+}: ExerciseBlockProps) {
   const ex = entry.exercise
   const sets = entry.sets
+  const pakaiBeban = (ex?.trackingType ?? 'weighted') !== 'bodyweight'
 
   // Volume derivatif per exercise (§7.6) — `null` tampil N/A.
   const volume = exerciseVolume(sets)
   const teksVolume = volume === null ? 'N/A' : `${formatNumberID(volume)} kg`
+
+  // Salin set terakhir hanya bila ada minimal satu set berisi (§6.3).
+  const salinan = setSalinanTerakhir(entry)
 
   const barisSet = (varian: 'tabel' | 'kartu') =>
     sets.map((set, i) => (
@@ -61,6 +115,7 @@ export function ExerciseBlock({ nomor, entry, onChangeSet, fokusSet }: ExerciseB
         trackingType={ex?.trackingType ?? 'weighted'}
         autoFokus={Boolean(fokusSet) && i === 0}
         onChange={(patch) => onChangeSet(i, patch)}
+        onHapus={() => onHapusSet(i)}
       />
     ))
 
@@ -84,7 +139,8 @@ export function ExerciseBlock({ nomor, entry, onChangeSet, fokusSet }: ExerciseB
       </div>
 
       {/* Data lama bisa punya 0 set (§8.8 / Q-state) — tampilkan
-          "Tidak ada set", jangan crash (UI_UX tabel edge case). */}
+          "Tidak ada set", jangan crash (UI_UX tabel edge case);
+          tombol Tambah Set tetap ada agar bisa dipulihkan. */}
       {sets.length === 0 && (
         <p className="text-sm text-ink-muted">Tidak ada set</p>
       )}
@@ -92,10 +148,13 @@ export function ExerciseBlock({ nomor, entry, onChangeSet, fokusSet }: ExerciseB
       {/* --- Mobile (<768 px): kartu + grid baris --- */}
       {sets.length > 0 && (
         <div className="md:hidden">
-          <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-2 pb-1 text-sm font-medium text-ink-muted">
+          <div
+            className={`${kolomKartu(pakaiBeban)} pb-1 text-sm font-medium text-ink-muted`}
+          >
             <span className="text-center">Set</span>
             <span>Reps</span>
-            <span>Beban (kg)</span>
+            {pakaiBeban && <span>Beban (kg)</span>}
+            <span aria-hidden="true" />
           </div>
           {barisSet('kartu')}
         </div>
@@ -114,8 +173,13 @@ export function ExerciseBlock({ nomor, entry, onChangeSet, fokusSet }: ExerciseB
                 <th scope="col" className={`w-40 ${KELAS_HEADER_KOL}`}>
                   Reps
                 </th>
-                <th scope="col" className={KELAS_HEADER_KOL}>
-                  Beban (kg)
+                {pakaiBeban && (
+                  <th scope="col" className={KELAS_HEADER_KOL}>
+                    Beban (kg)
+                  </th>
+                )}
+                <th scope="col" className={`${KELAS_HEADER_KOL} text-right`}>
+                  <span className="sr-only">Aksi</span>
                 </th>
               </tr>
             </thead>
@@ -123,6 +187,29 @@ export function ExerciseBlock({ nomor, entry, onChangeSet, fokusSet }: ExerciseB
           </table>
         </div>
       )}
+
+      {/* --- Aksi set (§6.3): Tambah Set selalu; Salin set terakhir
+          hanya bila ada set berisi. Mobile menumpuk, desktop sejajar. */}
+      <div className="mt-3 flex flex-col gap-2 md:flex-row">
+        <Button
+          variant="secondary"
+          icon={IKON_TAMBAH}
+          onClick={onTambahSet}
+          className="w-full md:w-auto"
+        >
+          Tambah Set
+        </Button>
+        {salinan && (
+          <Button
+            variant="ghost"
+            icon={IKON_SALIN}
+            onClick={onSalinSetTerakhir}
+            className="w-full md:w-auto"
+          >
+            Salin set terakhir
+          </Button>
+        )}
+      </div>
     </li>
   )
 }

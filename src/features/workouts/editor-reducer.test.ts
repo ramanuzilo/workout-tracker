@@ -10,7 +10,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise, PreviousSet, SessionDraft } from '@/types/domain'
-import { draftAwal, editorReducer, ringkasanDraft, type EditorAction } from './editor-reducer'
+import {
+  draftAwal,
+  editorReducer,
+  ringkasanDraft,
+  setSalinanTerakhir,
+  sisipkanSet,
+  type EditorAction,
+} from './editor-reducer'
 
 const BENCH: Exercise = {
   id: 'e-bench',
@@ -384,5 +391,85 @@ describe('ringkasanDraft — derivatif, mengikuti kalkulasi §7', () => {
   it('hanya bodyweight / set belum terisi → volume null (N/A)', () => {
     const hasil = jalankan(DRAFT, { type: 'addExercise', exercise: PUSHUP })
     expect(ringkasanDraft(hasil)).toEqual({ exerciseCount: 1, setCount: 1, volume: null })
+  })
+})
+
+describe('setSalinanTerakhir (T2-13: "Salin set terakhir", §6.3)', () => {
+  const entry = (exercise: Exercise | undefined, sets: [number, number][]) => ({
+    exerciseId: exercise?.id ?? 'e-x',
+    order: 0,
+    exercise,
+    sets: sets.map(([reps, weight], i) => ({ setNumber: i + 1, reps, weight })),
+  })
+
+  it('menyalin set TERAKHIR yang terisi (lewati set kosong di belakangnya)', () => {
+    expect(setSalinanTerakhir(entry(BENCH, [[10, 40], [0, 0]]))).toEqual({ reps: 10, weight: 40 })
+    expect(setSalinanTerakhir(entry(BENCH, [[10, 40], [8, 50]]))).toEqual({ reps: 8, weight: 50 })
+  })
+
+  it('semua set kosong → null (tombol tidak dirender)', () => {
+    expect(setSalinanTerakhir(entry(BENCH, [[0, 0], [0, 0]]))).toBeNull()
+    expect(setSalinanTerakhir(entry(BENCH, []))).toBeNull()
+  })
+
+  it('bodyweight → weight dipaksa 0 walau data lama punya beban (§7.7)', () => {
+    expect(setSalinanTerakhir(entry(PUSHUP, [[12, 0]]))).toEqual({ reps: 12, weight: 0 })
+    expect(setSalinanTerakhir(entry(PUSHUP, [[12, 20]]))).toEqual({ reps: 12, weight: 0 })
+  })
+
+  it('weighted_bodyweight → beban tambahan dipertahankan', () => {
+    expect(setSalinanTerakhir(entry(DIPS, [[10, 5]]))).toEqual({ reps: 10, weight: 5 })
+  })
+})
+
+describe('sisipkanSet (T2-13: Undo hapus set, §6.3/§11)', () => {
+  const isi = (sets: [number, number][]): SessionDraft => ({
+    ...DRAFT,
+    exercises: [
+      {
+        exerciseId: 'e-bench',
+        order: 0,
+        exercise: BENCH,
+        sets: sets.map(([reps, weight], i) => ({ setNumber: i + 1, reps, weight })),
+      },
+      {
+        exerciseId: 'e-pushup',
+        order: 1,
+        exercise: PUSHUP,
+        sets: [{ setNumber: 1, reps: 15, weight: 0 }],
+      },
+    ],
+  })
+
+  it('mengembalikan set ke posisi semula & menomori ulang 1..n', () => {
+    const draft = isi([[10, 40]]) // set ke-2 dihapus → tinggal 1 set
+    const hasil = sisipkanSet(draft, 0, 1, { setNumber: 2, reps: 8, weight: 30 })
+
+    expect(hasil.exercises[0].sets).toEqual([
+      { setNumber: 1, reps: 10, weight: 40 },
+      { setNumber: 2, reps: 8, weight: 30 },
+    ])
+    // Exercise lain tidak tersentuh.
+    expect(hasil.exercises[1].sets).toEqual([{ setNumber: 1, reps: 15, weight: 0 }])
+  })
+
+  it('set terakhir yang dihapus bisa dikembalikan (exercise 0 set → 1 set)', () => {
+    const draft = isi([]) // set terakhir dihapus → 0 set (§6.3)
+    const hasil = sisipkanSet(draft, 0, 0, { setNumber: 1, reps: 10, weight: 40 })
+
+    expect(hasil.exercises[0].sets).toEqual([{ setNumber: 1, reps: 10, weight: 40 }])
+  })
+
+  it('nomor set hasil turunkanUrut mengabaikan setNumber lama (bukan sumber kebenaran)', () => {
+    const draft = isi([[10, 40]])
+    const hasil = sisipkanSet(draft, 0, 0, { setNumber: 99, reps: 5, weight: 20 })
+
+    expect(hasil.exercises[0].sets.map((s) => s.setNumber)).toEqual([1, 2])
+    expect(hasil.exercises[0].sets[0]).toEqual({ setNumber: 1, reps: 5, weight: 20 })
+  })
+
+  it('exerciseIndex tidak valid → state tidak berubah', () => {
+    const draft = isi([[10, 40]])
+    expect(sisipkanSet(draft, 7, 0, { setNumber: 1, reps: 1, weight: 1 })).toBe(draft)
   })
 })

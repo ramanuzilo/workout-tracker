@@ -209,3 +209,105 @@ describe('WorkoutEditorPage — tambah exercise dari picker (§6.4)', () => {
     expect(ringkasan().textContent).toContain('2 exercise')
   })
 })
+
+describe('WorkoutEditorPage — aksi set (T2-13, §6.3 "Set row")', () => {
+  /** Tambah "Bench Press" (weighted) lewat picker. */
+  const tambahBench = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  const repsSet = (n: number) => screen.getAllByLabelText(`Reps set ${n}`)[0] as HTMLInputElement
+  const bebanSet = (n: number) => screen.getAllByLabelText(`Beban (kg) set ${n}`)[0] as HTMLInputElement
+
+  it('Tambah Set → baris KOSONG berikutnya, nomor urut, ringkasan naik', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Set' }))
+
+    // Nomor set turunan 1..n (dua varian render → 2 elemen per nomor).
+    expect(screen.getAllByLabelText('Reps set 2')).toHaveLength(2)
+    expect(ringkasan().textContent).toContain('2 set')
+    // Set baru KOSONG — tidak menyalin nilai otomatis (acceptance).
+    expect(repsSet(2).value).toBe('')
+    expect(bebanSet(2).value).toBe('')
+  })
+
+  it('Hapus set → toast "Set dihapus." + Urungkan mengembalikan nilainya', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    await user.type(repsSet(1), '10')
+    await user.type(bebanSet(1), '40')
+    await user.click(screen.getByRole('button', { name: 'Tambah Set' }))
+    expect(ringkasan().textContent).toContain('2 set')
+
+    // Hapus set pertama (ikon per baris; varian mana pun).
+    await user.click(screen.getAllByRole('button', { name: 'Hapus set 1' })[0])
+    expect(screen.getByText('Set dihapus.')).toBeTruthy()
+    expect(ringkasan().textContent).toContain('1 set')
+    // Sisa set (yang tadinya kedua) kini jadi set 1 — nomor urut.
+    expect(screen.queryAllByLabelText('Reps set 2')).toHaveLength(0)
+
+    // Undo (§11: 5 detik) mengembalikan set beserta nilainya.
+    await user.click(screen.getByRole('button', { name: 'Urungkan' }))
+    expect(ringkasan().textContent).toContain('2 set')
+    expect(repsSet(1).value).toBe('10')
+    expect(bebanSet(1).value).toBe('40')
+    expect(repsSet(2).value).toBe('')
+  })
+
+  it('Salin set terakhir → set baru berisi nilai & dapat diedit terpisah', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    // Sebelum ada nilai: tombol tidak dirender (§6.3).
+    expect(screen.queryByRole('button', { name: 'Salin set terakhir' })).toBeNull()
+
+    await user.type(repsSet(1), '10')
+    await user.type(bebanSet(1), '40')
+    await user.click(screen.getByRole('button', { name: 'Salin set terakhir' }))
+
+    // Set baru (nomor 2) menyalin reps + beban, lalu dapat diedit.
+    expect(repsSet(2).value).toBe('10')
+    expect(bebanSet(2).value).toBe('40')
+    expect(ringkasan().textContent).toContain('2 set')
+    expect(ringkasan().textContent).toContain('800 kg') // 2 × (40 × 10)
+
+    await user.clear(repsSet(2))
+    await user.type(repsSet(2), '8')
+    expect(repsSet(1).value).toBe('10') // set asli tidak ikut berubah
+    expect(ringkasan().textContent).toContain('720 kg') // 40×10 + 40×8
+  })
+
+  it('Salin set terakhir pada bodyweight → tanpa field beban, volume tetap N/A', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+    await user.click(await screen.findByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Push-up')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const blokBw = within(
+      screen.getByRole('heading', { level: 2, name: '2. Push-up' }).closest('li')!,
+    )
+    // Belum ada nilai → tanpa tombol salin.
+    expect(blokBw.queryByRole('button', { name: 'Salin set terakhir' })).toBeNull()
+
+    await user.type(blokBw.getAllByLabelText('Reps set 1')[0] as HTMLInputElement, '15')
+    await user.click(blokBw.getByRole('button', { name: 'Salin set terakhir' }))
+
+    // Set baru menyalin reps; tanpa kolom/field beban (§7.7) dan
+    // volume N/A (weight dipaksa 0 saat salin).
+    expect(blokBw.getAllByLabelText('Reps set 2')).toHaveLength(2)
+    expect((blokBw.getAllByLabelText('Reps set 2')[0] as HTMLInputElement).value).toBe('15')
+    expect(blokBw.queryAllByLabelText(/^Beban \(kg\)/)).toHaveLength(0)
+    expect(blokBw.getByTestId('volume-exercise').textContent).toBe('N/A')
+    expect(ringkasan().textContent).toContain('3 set') // Bench 1 + Push-up 2
+  })
+})
