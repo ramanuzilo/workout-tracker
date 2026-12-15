@@ -16,17 +16,32 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/Toast'
 import type { AsyncState } from '@/hooks/useAsync'
-import type { Exercise } from '@/types/domain'
+import type { Exercise, SessionDraft } from '@/types/domain'
+import { draftKey } from '@/lib/draft-storage'
 
 const h = vi.hoisted(() => ({
   useExercises: vi.fn(),
+  /** Session auth untuk draft recovery (T2-14) — diatur per test. */
+  sesi: null as { user: { id: string } } | null,
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
   useExercises: h.useExercises,
 }))
 
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({
+    session: h.sesi,
+    loading: false,
+    signIn: vi.fn(),
+    signUp: vi.fn(),
+    signOut: vi.fn(),
+    verificationNotice: null,
+  }),
+}))
+
 import { WorkoutEditorPage } from './WorkoutEditorPage'
+import { draftAwal } from './editor-reducer'
 
 const BENCH: Exercise = {
   id: 'e-bench',
@@ -74,6 +89,8 @@ const ringkasan = () => screen.getByLabelText('Ringkasan sesi')
 beforeEach(() => {
   vi.clearAllMocks()
   h.useExercises.mockReturnValue(data([BENCH, PUSHUP]))
+  h.sesi = { user: { id: 'user-a' } }
+  localStorage.clear()
 })
 
 afterEach(() => {
@@ -309,5 +326,113 @@ describe('WorkoutEditorPage — aksi set (T2-13, §6.3 "Set row")', () => {
     expect(blokBw.queryAllByLabelText(/^Beban \(kg\)/)).toHaveLength(0)
     expect(blokBw.getByTestId('volume-exercise').textContent).toBe('N/A')
     expect(ringkasan().textContent).toContain('3 set') // Bench 1 + Push-up 2
+  })
+})
+
+describe('WorkoutEditorPage — draft storage & pemulihan (T2-14, §8.6)', () => {
+  const DRAFT_A: SessionDraft = {
+    name: 'Push Day',
+    workoutDate: '2026-12-01',
+    notes: 'dari kemarin',
+    exercises: [],
+  }
+  const key = () => draftKey('user-a', 'new')
+  const nama = () => screen.getByLabelText('Nama workout') as HTMLInputElement
+  const banner = () => screen.queryByText('Draft ditemukan.')
+  /** Tunggu lewat debounce autosave 500 ms (§8.6). */
+  const tungguAutosave = (ms = 650) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  it('autosave debounce 500 ms → draft tersimpan saat mengetik & pulih setelah reload', async () => {
+    const user = userEvent.setup()
+    const pertama = buka()
+
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+    await tungguAutosave()
+
+    const tersimpan = JSON.parse(localStorage.getItem(key()) ?? 'null') as SessionDraft | null
+    expect(tersimpan?.name).toBe('Push Day')
+    expect(tersimpan?.exercises).toEqual([])
+
+    // "Reload": mount ulang → draft valid ≠ baseline → banner (§6.5).
+    pertama.unmount()
+    buka()
+    expect(banner()).toBeTruthy()
+    expect(nama().value).not.toBe('Push Day') // menunggu keputusan, form belum diubah
+
+    await user.click(screen.getByRole('button', { name: 'Lanjutkan' }))
+    expect(banner()).toBeNull()
+    expect(nama().value).toBe('Push Day')
+    expect(localStorage.getItem(key())).not.toBeNull() // draft tetap ada selama mengetik
+  })
+
+  it('Buang → O04 konfirmasi → draft dihapus, form tetap baseline (§6.5)', async () => {
+    localStorage.setItem(key(), JSON.stringify(DRAFT_A))
+    const user = userEvent.setup()
+    buka()
+    expect(banner()).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Buang' }))
+    // O04 — Buang draft (§6.5: Buang membuka O04).
+    expect(screen.getByText('Catatan yang belum disimpan akan hilang.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Buang draft' }))
+
+    expect(banner()).toBeNull()
+    expect(screen.queryByText('Catatan yang belum disimpan akan hilang.')).toBeNull()
+    expect(localStorage.getItem(key())).toBeNull()
+    // Form tidak di-reset paksa — tetap baseline (tidak ada isi draft).
+    expect(nama().value).not.toBe('Push Day')
+  })
+
+  it('draft identik baseline (bukan perubahan nyata) → tanpa banner & key dibersihkan', () => {
+    localStorage.setItem(key(), JSON.stringify(draftAwal('create')))
+
+    buka()
+
+    expect(banner()).toBeNull()
+    expect(localStorage.getItem(key())).toBeNull()
+  })
+
+  it('draft user A TIDAK dipulihkan untuk user B dan dihapus (§8.6)', () => {
+    localStorage.setItem(key(), JSON.stringify(DRAFT_A))
+    h.sesi = { user: { id: 'user-b' } }
+
+    buka()
+
+    expect(banner()).toBeNull()
+    expect(localStorage.getItem(key())).toBeNull()
+    // Draft user B sendiri tidak tersentuh.
+    localStorage.setItem(draftKey('user-b', 'new'), JSON.stringify(DRAFT_A))
+    buka()
+    expect(localStorage.getItem(draftKey('user-b', 'new'))).not.toBeNull()
+  })
+
+  it('saat banner ditawarkan, autosave tidak menimpa/menghapus draft sebelum keputusan', async () => {
+    localStorage.setItem(key(), JSON.stringify(DRAFT_A))
+
+    buka()
+    expect(banner()).toBeTruthy()
+
+    await tungguAutosave(700)
+
+    expect(localStorage.getItem(key())).not.toBeNull()
+    expect(banner()).toBeTruthy()
+  })
+
+  it('localStorage diblokir → editor tetap berfungsi tanpa draft (§8.6)', async () => {
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage diblokir')
+    })
+    const user = userEvent.setup()
+
+    buka()
+    expect(nama().value).toBeTruthy() // form tampil normal
+    expect(banner()).toBeNull() // tanpa draft, tanpa crash
+
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+    expect(nama().value).toBe('Push Day') // mengetik tetap jalan
+
+    spy.mockRestore()
   })
 })

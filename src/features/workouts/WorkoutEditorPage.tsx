@@ -25,19 +25,39 @@
 //   terakhir (set terakhir yang terisi → set baru; bodyweight
 //   dipaksa 0), Hapus set (`removeSet`) + toast **"Set dihapus."**
 //   ber-**Urungkan** 5 detik (§6.3/§11).
+// - **Draft recovery** (T2-14, §8.6): autosave debounce 500 ms
+//   per perubahan reducer (localStorage, tanpa sinkron ke server);
+//   saat mount → pembersihan draft user lain + muat draft sendiri.
+//   Draft valid & berbeda dari baseline → **banner "Draft
+//   ditemukan. Lanjutkan catatan yang belum disimpan?"** (§6.5)
+//   dengan **Lanjutkan** (init draft) / **Buang** → **O04**
+//   konfirmasi → draft dihapus, form tetap (wireframe §6.5).
 // - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
 //   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
 //   (§7.1/§7.6, acceptance T2-10).
 //
-// TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout;
-// ringkasan pindah ke sticky save bar mobile (D8) + tombol simpan
-// di header desktop.
+// TODO(T2-15): route blocker + `beforeunload` (O05) saat ada
+// perubahan belum disimpan.
+// TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout,
+// hapus draft setelah save sukses (§8.6); ringkasan pindah ke
+// sticky save bar mobile (D8) + tombol simpan di header desktop.
 // ============================================================
 
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useToast } from '@/components/ui/Toast'
+import { Banner } from '@/components/ui/Banner'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Button } from '@/components/ui/Button'
+import { useAuth } from '@/hooks/useAuth'
 import { formatNumberID } from '@/lib/calculations'
+import {
+  DRAFT_DEBOUNCE_MS,
+  hapusDraft,
+  hapusDraftUserLain,
+  muatDraft,
+  simpanDraft,
+} from '@/lib/draft-storage'
 import type { Exercise, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
@@ -76,6 +96,57 @@ export function WorkoutEditorPage() {
   // mendapat `autoFokus` (§6.3 "Default & asumsi").
   const [fokusSet, setFokusSet] = useState<number | null>(null)
   const toast = useToast()
+
+  // --- Draft recovery (T2-14, §8.6) ---
+  const { session } = useAuth()
+  const userId = session?.user.id ?? null
+  // Key `workout-draft:v1:{userId}:new` (create) atau `:{sessionId}`
+  // (edit) — §8.6. Route editor di-key per mode, jadi `id` stabil
+  // selama mount.
+  const sesiId: string = mode === 'create' ? 'new' : (id ?? 'new')
+  // Baseline = state awal reducer ("data server" untuk mode create;
+  // mode edit diisi T2-17) → draft yang identik baseline bukan
+  // perubahan nyata (§8.6: pulihkan hanya bila berbeda).
+  const baseline = useRef(draftAwal(mode)).current
+  /** Draft valid yang sedang ditawarkan lewat banner (§6.5). */
+  const [draftDitemukan, setDraftDitemukan] = useState<SessionDraft | null>(null)
+  /** Dialog **O04 — Buang draft** (§6.5: Buang → O04 → hapus). */
+  const [buangDraftTerbuka, setBuangDraftTerbuka] = useState(false)
+
+  // Mount: bersihkan draft user lain (perangkat bersama — §8.6:
+  // "draft milik user lain diabaikan dan dihapus", acceptance
+  // T2-14), lalu muat draft sendiri. Key sudah menyertakan userId,
+  // jadi draft user lain tidak pernah dipulihkan.
+  useEffect(() => {
+    if (!userId) return
+    hapusDraftUserLain(userId)
+
+    const tersimpan = muatDraft(userId, sesiId)
+    if (!tersimpan) return
+    if (JSON.stringify(tersimpan) === JSON.stringify(baseline)) {
+      // Identik baseline → bukan perubahan; buang agar tidak
+      // menawarkan banner yang tidak berguna.
+      hapusDraft(userId, sesiId)
+      return
+    }
+    setDraftDitemukan(tersimpan)
+    // `baseline` di-ref (dihitung sekali per mount) → tidak ikut deps.
+  }, [userId, sesiId])
+
+  // Autosave debounce 500 ms per perubahan reducer (§8.6). Skip
+  // selama banner draft ditawarkan: jangan menimpa/menghapus draft
+  // yang sedang menunggu keputusan Lanjutkan/Buang.
+  useEffect(() => {
+    if (!userId || draftDitemukan) return undefined
+    const timer = window.setTimeout(() => {
+      if (JSON.stringify(draft) === JSON.stringify(baseline)) {
+        hapusDraft(userId, sesiId) // kembali persis ke baseline → tak ada perubahan
+      } else {
+        simpanDraft(userId, sesiId, draft)
+      }
+    }, DRAFT_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [draft, userId, sesiId, draftDitemukan, baseline])
 
   // Bersihkan penanda setelah kesempatan pertama agar remount yang
   // tidak terkait (mis. reorder) tidak ikut mencuri fokus.
@@ -139,6 +210,25 @@ export function WorkoutEditorPage() {
     dispatch({ type: 'updateSet', exerciseIndex, setIndex, patch: salinan })
   }
 
+  // --- Banner draft (T2-14, §6.5 "Banner draft") ---
+
+  /** **Lanjutkan**: muat draft tersimpan ke form (action `init` §8.5). */
+  const lanjutkanDraft = () => {
+    if (!draftDitemukan) return
+    dispatch({ type: 'init', draft: draftDitemukan })
+    setDraftDitemukan(null)
+  }
+
+  /** **Buang**: buka O04 dulu (wireframe §6.5, tanpa dialog tidak ada yang hilang). */
+  const mintaBuangDraft = () => setBuangDraftTerbuka(true)
+
+  /** Konfirmasi O04: hapus draft; form tetap (tidak di-reset). */
+  const buangDraft = () => {
+    if (userId) hapusDraft(userId, sesiId)
+    setDraftDitemukan(null)
+    setBuangDraftTerbuka(false)
+  }
+
   // Patch SessionForm → action reducer §8.5 (hanya field yang
   // berubah dikirim).
   const ubahForm = (patch: SessionFormPatch) => {
@@ -153,6 +243,26 @@ export function WorkoutEditorPage() {
         <header className="mb-4">
           <h1 className="text-xl font-bold text-ink">{judul}</h1>
         </header>
+
+        {/* Banner draft (§6.5): muncul di atas info sesi; jangan
+            menutupi tombol simpan (T2-16). "Buang" → O04 (§6.5). */}
+        {draftDitemukan && (
+          <div className="mb-4">
+            <Banner variant="warning">
+              <p>
+                <strong>Draft ditemukan.</strong> Lanjutkan catatan yang belum disimpan?
+              </p>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="primary" onClick={lanjutkanDraft}>
+                  Lanjutkan
+                </Button>
+                <Button size="sm" variant="ghost" onClick={mintaBuangDraft}>
+                  Buang
+                </Button>
+              </div>
+            </Banner>
+          </div>
+        )}
 
         {/* Info sesi (§6.3 "Anatomi"): nama default terisi di mode
             create (draftAwal), tanggal hari ini; catatan di balik
@@ -219,6 +329,19 @@ export function WorkoutEditorPage() {
           onClose={() => setPickerTerbuka(false)}
           onSelect={tambahExercise}
           usedExerciseIds={draft.exercises.map((entry) => entry.exerciseId)}
+        />
+
+        {/* O04 — Buang draft (§6.5: "Buang" membuka O04, lalu
+            setelah dikonfirmasi draft dihapus dan form tetap"). */}
+        <ConfirmDialog
+          open={buangDraftTerbuka}
+          title="Buang draft?"
+          message="Catatan yang belum disimpan akan hilang."
+          confirmLabel="Buang draft"
+          cancelLabel="Batal"
+          tone="danger"
+          onCancel={() => setBuangDraftTerbuka(false)}
+          onConfirm={buangDraft}
         />
       </div>
     </div>
