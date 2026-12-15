@@ -7,34 +7,37 @@
 // bottom nav/top nav). Navigasi keluar hanya lewat header editor
 // (kembali) + konfirmasi buang draft (T2-15).
 //
-// Cakupan T2-10/T2-11:
+// Cakupan T2-10/T2-11/T2-12:
 // - `useReducer` editor dengan action §8.5 (editor-reducer.ts).
 // - Mode create: nama default + tanggal hari ini (§7.4/D7);
 //   mode edit: state kosong sampai T2-17 memuat data (`init`).
 // - Tombol **Tambah Exercise** membuka `ExercisePicker` (O01,
 //   T2-02); pilih → `addExercise` (1 set kosong) + toast
-//   **"X ditambahkan."** (§6.4 "Interaksi tambah"; pindah fokus ke
-//   input reps menyusul bersama ExerciseBlock di T2-12).
+//   **"X ditambahkan."** (§6.4 "Interaksi tambah") + **fokus ke
+//   input reps set pertama** (§6.3 "Default & asumsi").
 // - **`SessionForm`** (T2-11): info sesi (nama/tanggal/catatan)
 //   terhubung ke reducer; validasi inline + fokus field pertama
 //   yang salah saat submit (§8.8).
+// - **`ExerciseBlock` + `SetRow`** (T2-12): render set per
+//   `tracking_type` (§7.7), volume per exercise (`null` → N/A),
+//   dua render kartu/tabel (D4).
 // - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
 //   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
 //   (§7.1/§7.6, acceptance T2-10).
 //
-// TODO(T2-12): `ExerciseBlock`/`SetRow` menggantikan daftar
-// sementara; fokus ke input reps set pertama setelah tambah.
+// TODO(T2-13): aksi Tambah Set / Salin set terakhir + hapus set.
 // TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout;
 // ringkasan pindah ke sticky save bar mobile (D8) + tombol simpan
 // di header desktop.
 // ============================================================
 
-import { useReducer, useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useToast } from '@/components/ui/Toast'
 import { formatNumberID } from '@/lib/calculations'
 import type { Exercise } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
+import { ExerciseBlock } from './components/ExerciseBlock'
 import { SessionForm, type SessionFormPatch } from './components/SessionForm'
 import { draftAwal, editorReducer, ringkasanDraft, type EditorMode } from './editor-reducer'
 
@@ -59,7 +62,18 @@ export function WorkoutEditorPage() {
 
   const [draft, dispatch] = useReducer(editorReducer, mode, draftAwal)
   const [pickerTerbuka, setPickerTerbuka] = useState(false)
+  // Index exercise yang baru ditambahkan → SetRow pertamanya
+  // mendapat `autoFokus` (§6.3 "Default & asumsi").
+  const [fokusSet, setFokusSet] = useState<number | null>(null)
   const toast = useToast()
+
+  // Bersihkan penanda setelah kesempatan pertama agar remount yang
+  // tidak terkait (mis. reorder) tidak ikut mencuri fokus.
+  useEffect(() => {
+    if (fokusSet === null) return undefined
+    const t = window.setTimeout(() => setFokusSet(null), 1000)
+    return () => window.clearTimeout(t)
+  }, [fokusSet])
 
   const ringkasan = ringkasanDraft(draft)
   const teksVolume =
@@ -68,8 +82,10 @@ export function WorkoutEditorPage() {
   // §6.4 "Interaksi tambah": exercise masuk di akhir daftar (1 set
   // kosong) + toast singkat. Duplikat dibolehkan (Q6).
   const tambahExercise = (exercise: Exercise) => {
+    const indeksBaru = draft.exercises.length
     dispatch({ type: 'addExercise', exercise })
     toast.success(`${exercise.name} ditambahkan.`)
+    setFokusSet(indeksBaru)
   }
 
   // Patch SessionForm → action reducer §8.5 (hanya field yang
@@ -109,25 +125,24 @@ export function WorkoutEditorPage() {
           <span className="font-semibold text-ink">{teksVolume}</span>
         </div>
 
-        {/* Daftar exercise sementara — urutan = posisi state.
-            TODO(T2-12): ganti dengan ExerciseBlock + SetRow. */}
+        {/* Daftar exercise (§6.3 wireframe): kartu ExerciseBlock —
+            urutan = posisi state; `exercise` terisi oleh picker
+            (create) atau T2-17 (edit). */}
         {draft.exercises.length > 0 && (
-          <ul aria-label="Exercise dalam sesi" className="mb-4 space-y-2">
-            {draft.exercises.map((entry, indeks) => (
-              <li
-                key={`${entry.exerciseId}-${indeks}`}
-                className="flex items-center justify-between rounded-card border border-line bg-surface px-3 py-3"
-              >
-                <span className="min-w-0">
-                  <span className="font-semibold text-ink">
-                    {indeks + 1}. {entry.exercise?.name ?? ''}
-                  </span>
-                  <span className="ml-2 text-sm text-ink-muted">
-                    {entry.sets.length} set
-                  </span>
-                </span>
-              </li>
-            ))}
+          <ul aria-label="Exercise dalam sesi" className="mb-4 space-y-4">
+            {draft.exercises.map((entry, indeks) =>
+              entry.exercise ? (
+                <ExerciseBlock
+                  key={`${entry.exerciseId}-${indeks}`}
+                  nomor={indeks + 1}
+                  entry={entry}
+                  fokusSet={fokusSet === indeks}
+                  onChangeSet={(setIndex, patch) =>
+                    dispatch({ type: 'updateSet', exerciseIndex: indeks, setIndex, patch })
+                  }
+                />
+              ) : null, // T2-17 mengisi `exercise` saat memuat data edit
+            )}
           </ul>
         )}
 

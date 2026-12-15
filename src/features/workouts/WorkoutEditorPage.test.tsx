@@ -10,7 +10,7 @@
 // perilaku picker ada di ExercisePicker.test.tsx (T2-02).
 // ============================================================
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -164,9 +164,12 @@ describe('WorkoutEditorPage — tambah exercise dari picker (§6.4)', () => {
 
     // Sheet tertutup, exercise di akhir daftar dengan 1 set kosong.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('list', { name: 'Exercise dalam sesi' })).toBeTruthy()
+    const daftar = within(screen.getByRole('list', { name: 'Exercise dalam sesi' }))
+    expect(daftar.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.getByText(/1\. Bench Press/)).toBeTruthy()
-    expect(screen.getByText('1 set')).toBeTruthy()
+
+    // D4: kartu mobile + tabel desktop = DUA render, data sama.
+    expect(daftar.getAllByLabelText('Reps set 1')).toHaveLength(2)
 
     // Toast §6.4 langkah 5.
     expect(screen.getByText('Bench Press ditambahkan.')).toBeTruthy()
