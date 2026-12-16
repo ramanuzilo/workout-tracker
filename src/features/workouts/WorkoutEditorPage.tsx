@@ -38,13 +38,21 @@
 //   perubahan (Tetap di sini / Buang perubahan); `beforeunload`
 //   untuk tutup/segarkan tab (§8.7#8). Tanpa perubahan → navigasi
 //   langsung tanpa dialog.
+// - **Save flow** (T2-16, §8.7): semua jalur simpan melewati
+//   `SessionForm.requestSubmit` → validasi nama/tanggal (inline +
+//   fokus, T2-11) → `onValidSubmit` → `validateDraft` (kelengkapan
+//   exercises/set, fokus field pertama + ringkasan "Periksa N field
+//   yang ditandai.") → `saveWorkoutSession` (RPC §6.4). Sukses:
+//   hapus draft (§8.6) + toast **"Workout tersimpan."** + navigasi
+//   `/workout/:id`. Gagal: state & draft dipertahankan + banner
+//   **"Coba lagi"** (§8.7#6). Double-submit dicegah ref + `loading`.
+//   O05 kini punya aksi **Simpan** (§6.11).
+// - **Sticky save bar** (D8): mobile — ringkasan + **Simpan
+//   Workout** fixed di bawah (safe-area, tidak menutupi field
+//   terakhir via padding root); desktop — tombol simpan di header.
 // - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
 //   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
-//   (§7.1/§7.6, acceptance T2-10).
-//
-// TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout,
-// hapus draft setelah save sukses (§8.6); ringkasan pindah ke
-// sticky save bar mobile (D8) + tombol simpan di header desktop.
+//   (§7.1/§7.6, acceptance T2-10); pindah ke sticky bar (D8).
 // ============================================================
 
 import { useEffect, useReducer, useRef, useState } from 'react'
@@ -56,6 +64,8 @@ import { Button, IconButton } from '@/components/ui/Button'
 import { useAuth } from '@/hooks/useAuth'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { formatNumberID } from '@/lib/calculations'
+import { AppError, mapSupabaseError } from '@/lib/errors'
+import { validateDraft, type DraftErrors } from '@/lib/validation'
 import {
   DRAFT_DEBOUNCE_MS,
   hapusDraft,
@@ -63,6 +73,7 @@ import {
   muatDraft,
   simpanDraft,
 } from '@/lib/draft-storage'
+import { saveWorkoutSession } from './api'
 import type { Exercise, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
@@ -105,6 +116,52 @@ const IKON_KEMBALI = (
     <path d="M19 12H5M12 19l-7-7 7-7" />
   </svg>
 )
+
+// ------------------------------------------------------------
+// Target fokus saat submit gagal validasi (T2-16, §8.7#2 —
+// "fokus ke field pertama yang error"). `epoch` naik tiap kali
+// submit gagal supaya efek fokus berjalan ulang walau targetnya
+// tidak berubah (boolean identik tidak memicu efek).
+// ------------------------------------------------------------
+type TargetFokus =
+  | { epoch: number; jenis: 'tambahExercise' }
+  | { epoch: number; jenis: 'tambahSet'; exercise: number }
+  | { epoch: number; jenis: 'set'; exercise: number; set: number; field: 'reps' | 'weight' }
+  | null
+
+/**
+ * Menentukan field pertama yang salah untuk difokus (§7.3 "Fokus
+ * error" + scroll into view). Urut: exercises (0 exercise → tombol
+ * Tambah Exercise; tanpa set → tombol Tambah Set blok pertama) →
+ * set pertama terurut (reps dulu, baru beban).
+ *
+ * Error nama/tanggal ditangani `SessionForm` sendiri saat form
+ * disubmit — `onValidSubmit` hanya dipanggil bila keduanya valid.
+ */
+function tentukanTargetFokus(errors: DraftErrors, draft: SessionDraft, epoch: number): TargetFokus {
+  if (errors.exercises) {
+    if (draft.exercises.length === 0) return { epoch, jenis: 'tambahExercise' }
+    const tanpaSet = draft.exercises.findIndex((entry) => entry.sets.length === 0)
+    return tanpaSet >= 0
+      ? { epoch, jenis: 'tambahSet', exercise: tanpaSet }
+      : { epoch, jenis: 'tambahExercise' }
+  }
+  for (let ei = 0; ei < draft.exercises.length; ei += 1) {
+    for (let si = 0; si < draft.exercises[ei].sets.length; si += 1) {
+      const err = errors.sets[`${ei}-${si}`]
+      if (err) {
+        return {
+          epoch,
+          jenis: 'set',
+          exercise: ei,
+          set: si,
+          field: err.reps ? 'reps' : 'weight',
+        }
+      }
+    }
+  }
+  return null
+}
 
 export function WorkoutEditorPage() {
   const { id } = useParams()
@@ -170,6 +227,46 @@ export function WorkoutEditorPage() {
     return () => window.clearTimeout(timer)
   }, [draft, userId, sesiId, draftDitemukan, baseline])
 
+  // --- Save flow (T2-16, §8.7) ---
+  /** Menyimpan → tombol `loading` + cegah double-submit (§8.7#7). */
+  const [menyimpan, setMenyimpan] = useState(false)
+  /** Guard sinkron (ref) — state React bisa telat commit antar klik. */
+  const menyimpanRef = useRef(false)
+  /** Banner error save + tombol **Coba lagi** (§8.7#6). */
+  const [errorSimpan, setErrorSimpan] = useState<AppError | null>(null)
+  /** True setelah submit pertama gagal validasi → error kelengkapan
+   *  ditandai turunan dari draft (§7.3: hilang saat diperbaiki). */
+  const [tandaiSubmit, setTandaiSubmit] = useState(false)
+  /** Target fokus field pertama yang salah (§7.3). */
+  const [targetFokus, setTargetFokus] = useState<TargetFokus>(null)
+  const epochFokus = useRef(0)
+
+  // Fokus ke tombol **Tambah Exercise** saat submit gagal karena
+  // belum ada exercise (T2-16, §7.3 "Fokus error" + scroll into
+  // view). Epoch naik tiap submit gagal → efek berjalan ulang.
+  const tambahExerciseRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!targetFokus || targetFokus.jenis !== 'tambahExercise') return undefined
+    const t = window.setTimeout(() => {
+      tambahExerciseRef.current?.focus()
+      tambahExerciseRef.current?.scrollIntoView?.({ block: 'center' })
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [targetFokus])
+
+  /**
+   * Semua jalur simpan (tombol header/sticky bar, aksi **Simpan**
+   * O05, **Coba lagi**) melewati submit form: `SessionForm`
+   * memvalidasi nama/tanggal lebih dulu (inline + fokus, T2-11),
+   * lalu `onValidSubmit` menjalankan validasi penuh + RPC.
+   */
+  const mintaSimpan = () => {
+    const form = document.getElementById('session-form') as HTMLFormElement | null
+    if (!form) return
+    if (typeof form.requestSubmit === 'function') form.requestSubmit()
+    else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  }
+
   // --- Unsaved guard (T2-15, §8.9) ---
   // "Ada perubahan" = draft ≠ baseline, sama seperti autosave
   // (§8.9: bandingkan state form dengan baseline).
@@ -179,6 +276,9 @@ export function WorkoutEditorPage() {
     onBuang: () => {
       if (userId) hapusDraft(userId, sesiId)
     },
+    // O05 aksi **Simpan** (§6.11): dialog menutup, lalu alur simpan;
+    // bila validasi gagal, error tampil di form (bukan di dialog).
+    onSimpan: mintaSimpan,
   })
 
   // Tombol `[←]` header (wireframe §6.3): `history.back` bila ada
@@ -203,6 +303,40 @@ export function WorkoutEditorPage() {
   const ringkasan = ringkasanDraft(draft)
   const teksVolume =
     ringkasan.volume === null ? 'N/A' : `${formatNumberID(ringkasan.volume)} kg`
+  const labelSimpan = mode === 'edit' ? 'Simpan Perubahan' : 'Simpan Workout'
+
+  // Error validasi SETELAH submit pertama gagal — dihitung ulang dari
+  // draft tiap render sehingga otomatis hilang saat diperbaiki (§7.3)
+  // dan tidak pernah basi. Nama/tanggal difilter: ditandai SessionForm
+  // sendiri, jadi "field yang ditandai" = exercises + set saja.
+  const errorsDraft = tandaiSubmit ? validateDraft(draft) : null
+  const jumlahFieldError = errorsDraft
+    ? (errorsDraft.exercises ? 1 : 0) +
+      Object.values(errorsDraft.sets).reduce(
+        (n, e) => n + (e.reps ? 1 : 0) + (e.weight ? 1 : 0),
+        0,
+      )
+    : 0
+  const teksRingkasanError =
+    errorsDraft && jumlahFieldError > 0
+      ? `Periksa ${jumlahFieldError} field yang ditandai.`
+      : null
+
+  /**
+   * Error set untuk satu exercise — disaring dari `DraftErrors.sets`
+   * (key `${ei}-${si}`) menjadi key **index set** (`si`) agar bisa
+   * dipakai `ExerciseBlock` blok ini saja.
+   */
+  const errSetExercise = (
+    ei: number,
+  ): Record<string, { reps?: string; weight?: string }> | undefined => {
+    if (!errorsDraft) return undefined
+    const hasil: Record<string, { reps?: string; weight?: string }> = {}
+    Object.entries(errorsDraft.sets).forEach(([k, v]) => {
+      if (k.startsWith(`${ei}-`)) hasil[k.slice(`${ei}-`.length)] = v
+    })
+    return hasil
+  }
 
   // §6.4 "Interaksi tambah": exercise masuk di akhir daftar (1 set
   // kosong) + toast singkat. Duplikat dibolehkan (Q6).
@@ -281,8 +415,47 @@ export function WorkoutEditorPage() {
     if (patch.notes !== undefined) dispatch({ type: 'setNotes', value: patch.notes })
   }
 
+  // --- Simpan workout (T2-16, §8.7) ---
+
+  /** Dipanggil `SessionForm.onValidSubmit` — nama & tanggal sudah valid. */
+  const simpanWorkout = async () => {
+    // Cegah double-submit (§8.7#7): guard sinkron + tombol loading.
+    if (menyimpanRef.current) return
+    if (menyimpan) return
+
+    // 1–2. Validasi penuh (§8.7#1): kelengkapan exercises/set.
+    // Error nama/tanggal sudah ditangani SessionForm (inline + fokus).
+    const errors = validateDraft(draft)
+    if (errors.exercises || Object.keys(errors.sets).length > 0) {
+      epochFokus.current += 1
+      setTandaiSubmit(true)
+      setTargetFokus(tentukanTargetFokus(errors, draft, epochFokus.current))
+      return
+    }
+
+    // 3. Disable tombol + spinner (state `menyimpan` → `loading`).
+    menyimpanRef.current = true
+    setErrorSimpan(null)
+    setMenyimpan(true)
+    try {
+      // 4. RPC §6.4.
+      const sessionId = await saveWorkoutSession(draft)
+      // 5. Sukses: hapus draft (§8.6), toast, navigasi ke detail.
+      if (userId) hapusDraft(userId, sesiId)
+      toast.success('Workout tersimpan.')
+      navigate(`/workout/${sessionId}`)
+    } catch (err) {
+      // 6. Gagal: pertahankan SELURUH state + draft (tidak ada
+      // reset apa pun di sini); banner error + **Coba lagi**.
+      setErrorSimpan(err instanceof AppError ? err : mapSupabaseError(err))
+    } finally {
+      menyimpanRef.current = false
+      setMenyimpan(false)
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       <div className="mx-auto w-full max-w-5xl px-4">
         <header className="mb-4 flex items-center gap-1">
           <IconButton
@@ -292,6 +465,13 @@ export function WorkoutEditorPage() {
             className="-ml-2 text-ink"
           />
           <h1 className="text-xl font-bold text-ink">{judul}</h1>
+          {/* Simpan di header — desktop saja (D8; mobile lewat
+              sticky save bar di bawah). */}
+          <div className="ml-auto hidden md:block">
+            <Button loading={menyimpan} onClick={mintaSimpan}>
+              {labelSimpan}
+            </Button>
+          </div>
         </header>
 
         {/* Banner draft (§6.5): muncul di atas info sesi; jangan
@@ -317,24 +497,18 @@ export function WorkoutEditorPage() {
         {/* Info sesi (§6.3 "Anatomi"): nama default terisi di mode
             create (draftAwal), tanggal hari ini; catatan di balik
             disclosure. Validasi inline + fokus field pertama salah
-            (T2-11). TODO(T2-16): `onValidSubmit` → simpan workout. */}
+            (T2-11). `onValidSubmit` → alur simpan (T2-16, §8.7). */}
         <SessionForm
           name={draft.name}
           workoutDate={draft.workoutDate}
           notes={draft.notes}
           onChange={ubahForm}
+          onValidSubmit={simpanWorkout}
         />
 
-        {/* Ringkasan derivatif (§8.5 "secara derivatif"): hitungan
-            langsung mengikuti state; `null` → N/A, bukan 0 (§7.1).
-            TODO(T2-16): pindah ke sticky save bar (D8). */}
-        <div
-          aria-label="Ringkasan sesi"
-          className="mb-4 rounded-card border border-line bg-surface px-3 py-2 text-sm text-ink-muted"
-        >
-          {ringkasan.exerciseCount} exercise · {ringkasan.setCount} set · Volume:{' '}
-          <span className="font-semibold text-ink">{teksVolume}</span>
-        </div>
+        {/* Ringkasan derivatif pindah ke **sticky save bar** di
+            bawah (D8, §8.2) — mobile: selalu terlihat saat scroll;
+            desktop: wireframe §6.3 tanpa ringkasan. */}
 
         {/* Daftar exercise (§6.3 wireframe): kartu ExerciseBlock —
             urutan = posisi state; `exercise` terisi oleh picker
@@ -348,6 +522,17 @@ export function WorkoutEditorPage() {
                   nomor={indeks + 1}
                   entry={entry}
                   fokusSet={fokusSet === indeks}
+                  errSets={errSetExercise(indeks)}
+                  fokusSetError={
+                    targetFokus && targetFokus.jenis === 'set' && targetFokus.exercise === indeks
+                      ? { set: targetFokus.set, field: targetFokus.field }
+                      : null
+                  }
+                  fokusTambahSetEpoch={
+                    targetFokus && targetFokus.jenis === 'tambahSet' && targetFokus.exercise === indeks
+                      ? targetFokus.epoch
+                      : null
+                  }
                   onChangeSet={(setIndex, patch) =>
                     dispatch({ type: 'updateSet', exerciseIndex: indeks, setIndex, patch })
                   }
@@ -360,8 +545,19 @@ export function WorkoutEditorPage() {
           </ul>
         )}
 
+        {/* Error kelengkapan exercises (§7.3): 0 exercise / exercise
+            tanpa set — diletakkan tepat di atas pemicu picker (field
+            terkait); muncul setelah submit gagal, hilang saat
+            diperbaiki (turunan dari draft). */}
+        {errorsDraft?.exercises && (
+          <p role="alert" className="mb-2 text-sm font-medium text-danger">
+            {errorsDraft.exercises}
+          </p>
+        )}
+
         {/* Pemicu picker (§6.3 wireframe: dashed, full width). */}
         <button
+          ref={tambahExerciseRef}
           type="button"
           onClick={() => setPickerTerbuka(true)}
           className={[
@@ -382,10 +578,67 @@ export function WorkoutEditorPage() {
           onMintaNavigasi={guard.minta}
         />
 
+        {/* --- Fixed bottom (T2-16): SATU container untuk semua
+            breakpoint — berisi (bila ada) ringkasan error validasi,
+            banner error save + **Coba lagi** (§8.7#6), dan sticky
+            save bar mobile (D8, §8.2). Banner/tombol di atas bar →
+            tidak pernah menutupi tombol simpan (§11 banner rules).
+            Desktop (≥768 px): ringkasan & banner tetap tampil;
+            bar ringkasan+Simpan disembunyikan (simpan di header). */}
+        <div className="fixed inset-x-0 bottom-0 z-40">
+          <div className="mx-auto w-full max-w-5xl px-4 pb-[env(safe-area-inset-bottom)]">
+            {/* Ringkasan error validasi (§11.5): hitung hanya
+                exercises + set yang ditandai — nama/tanggal sudah
+                ditandai SessionForm sendiri. */}
+            {teksRingkasanError && (
+              <p
+                role="alert"
+                className="mb-2 rounded-control border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-ink"
+              >
+                {teksRingkasanError}
+              </p>
+            )}
+
+            {/* Error save (§8.7#6): memakai `userMessage` (§6.7 —
+                hanya userMessage yang ditampilkan) + aksi Coba
+                lagi → submit ulang (validasi jalan lagi). */}
+            {errorSimpan && (
+              <div className="mb-2">
+                <Banner
+                  action={{ label: 'Coba lagi', onClick: mintaSimpan, loading: menyimpan }}
+                >
+                  {errorSimpan.userMessage}
+                </Banner>
+              </div>
+            )}
+
+            {/* Sticky save bar (D8): ringkasan singkat + Simpan
+                full width (wireframe §6.3 "Mobile — create"); hanya
+                mobile; safe-area padding di container induk. */}
+            <div className="rounded-t-card border-t border-line bg-surface-raised px-4 py-3 md:hidden">
+              <div
+                aria-label="Ringkasan sesi"
+                className="mb-2 text-sm text-ink-muted"
+              >
+                {ringkasan.exerciseCount} exercise · {ringkasan.setCount} set · Volume:{' '}
+                <span className="font-semibold text-ink">{teksVolume}</span>
+              </div>
+              <Button
+                size="lg"
+                className="w-full"
+                loading={menyimpan}
+                onClick={mintaSimpan}
+              >
+                {labelSimpan}
+              </Button>
+            </div>
+          </div>
+        </div>
+
         {/* O05 — Meninggalkan halaman (§8.9): tombol kembali /
             tautan keluar melewati guard; "Buang perubahan" menghapus
-            draft lalu melanjutkan navigasi. Aksi "Simpan" menyusul
-            T2-16. */}
+            draft lalu melanjutkan navigasi; aksi "Simpan" (§6.11)
+            menjalankan alur simpan. */}
         {guard.dialog}
 
         {/* O04 — Buang draft (§6.5: "Buang" membuka O04, lalu

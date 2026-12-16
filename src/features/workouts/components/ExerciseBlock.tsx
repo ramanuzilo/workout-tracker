@@ -24,6 +24,7 @@
 //   Menu `⋯` (hapus exercise) menyusul T2-20.
 // ============================================================
 
+import { useEffect, useRef } from 'react'
 import type { WorkoutExercise, WorkoutSet } from '@/types/domain'
 import { exerciseVolume, formatNumberID } from '@/lib/calculations'
 import { LABEL_KATEGORI, LABEL_TRACKING } from '@/features/exercises/labels'
@@ -50,6 +51,27 @@ export interface ExerciseBlockProps {
    * bisa menerima fokus (elemen `display:none` diabaikan browser).
    */
   fokusSet?: boolean
+  /**
+   * Error per set dari `validateDraft` saat submit gagal validasi
+   * (T2-16, §8.7#2), sudah DISARING per exercise oleh halaman dan
+   * di-key **index set** (`${i}`, string — bentuk turunan dari
+   * `DraftErrors.sets`); diteruskan ke `SetRow` sebagai `errSubmit`
+   * (kelengkapan menunggu save, §7.3).
+   */
+  errSets?: Record<string, { reps?: string; weight?: string }>
+  /**
+   * Target fokus saat submit gagal — set yang salah & field-nya
+   * (§7.3 "Fokus error"). Referensi stabil dari state halaman (objek
+   * baru hanya tiap submit gagal) agar `SetRow` tidak mencuri fokus
+   * saat re-render biasa.
+   */
+  fokusSetError?: { set: number; field: 'reps' | 'weight' } | null
+  /**
+   * Epoch (naik tiap submit gagal) untuk fokus tombol **Tambah Set**
+   * saat exercise tanpa set. Number, bukan boolean — boolean `true`
+   * yang tidak berubah tidak memicu ulang efek fokus.
+   */
+  fokusTambahSetEpoch?: number | null
 }
 
 const KELAS_HEADER_KOL = 'pb-1 text-left text-sm font-medium text-ink-muted'
@@ -92,9 +114,25 @@ export function ExerciseBlock({
   onHapusSet,
   onSalinSetTerakhir,
   fokusSet,
+  errSets,
+  fokusSetError,
+  fokusTambahSetEpoch,
 }: ExerciseBlockProps) {
   const ex = entry.exercise
   const sets = entry.sets
+  const tambahSetRef = useRef<HTMLButtonElement>(null)
+
+  // Fokus tombol **Tambah Set** saat submit gagal karena exercise ini
+  // tanpa set (T2-16, §7.3 "Fokus error" + scroll into view). Epoch
+  // naik tiap submit gagal → efek berjalan ulang walau targetnya sama.
+  useEffect(() => {
+    if (fokusTambahSetEpoch === null || fokusTambahSetEpoch === undefined) return undefined
+    const t = window.setTimeout(() => {
+      tambahSetRef.current?.focus()
+      tambahSetRef.current?.scrollIntoView?.({ block: 'center' })
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [fokusTambahSetEpoch])
   const pakaiBeban = (ex?.trackingType ?? 'weighted') !== 'bodyweight'
 
   // Volume derivatif per exercise (§7.6) — `null` tampil N/A.
@@ -114,6 +152,8 @@ export function ExerciseBlock({
         weight={set.weight}
         trackingType={ex?.trackingType ?? 'weighted'}
         autoFokus={Boolean(fokusSet) && i === 0}
+        errSubmit={errSets?.[String(i)]}
+        fokusSubmit={fokusSetError && fokusSetError.set === i ? fokusSetError : null}
         onChange={(patch) => onChangeSet(i, patch)}
         onHapus={() => onHapusSet(i)}
       />
@@ -192,6 +232,7 @@ export function ExerciseBlock({
           hanya bila ada set berisi. Mobile menumpuk, desktop sejajar. */}
       <div className="mt-3 flex flex-col gap-2 md:flex-row">
         <Button
+          ref={tambahSetRef}
           variant="secondary"
           icon={IKON_TAMBAH}
           onClick={onTambahSet}

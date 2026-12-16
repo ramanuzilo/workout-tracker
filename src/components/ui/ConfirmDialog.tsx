@@ -33,6 +33,13 @@ export interface ConfirmDialogProps {
   /** Dipanggil saat pengguna memilih aksi destruktif. */
   onConfirm: () => void
   tone?: 'danger' | 'primary'
+  /**
+   * Aksi ketiga opsional — **O05** (UI_UX_SPEC.md §6.11): urutan
+   * visual "Tetap di sini" → "Buang perubahan" → "Simpan" (wireframe
+   * O05). Bukan aksi destruktif: tidak butuh `armed`, selalu aktif
+   * selama tidak `processing`.
+   */
+  tertiaryAction?: { label: string; onClick: () => void }
 }
 
 export function ConfirmDialog({
@@ -46,6 +53,7 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   tone = 'danger',
+  tertiaryAction,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
@@ -79,7 +87,9 @@ export function ConfirmDialog({
     >
       <p className="leading-relaxed text-ink-muted">{message}</p>
 
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+      {/* `sm:flex-wrap`: dengan 3 aksi (O05 + Simpan, §6.11) baris
+          tidak memaksa label tombol pecah dua baris. */}
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
         <Button
           ref={cancelRef}
           variant="secondary"
@@ -102,6 +112,16 @@ export function ConfirmDialog({
         >
           {processing ? processingLabel : confirmLabel}
         </Button>
+        {tertiaryAction && (
+          <Button
+            variant="primary"
+            onClick={tertiaryAction.onClick}
+            disabled={processing}
+            className="w-full sm:w-auto"
+          >
+            {tertiaryAction.label}
+          </Button>
+        )}
       </div>
     </Modal>
   )

@@ -87,6 +87,20 @@ export interface SetRowProps {
    * fokus modal picker yang menutup pada commit yang sama.
    */
   autoFokus?: boolean
+  /**
+   * Error dari `validateDraft` saat submit gagal (T2-16, §8.7#2 —
+   * kelengkapan menunggu validasi save). Tampil bila error internal
+   * (blur) null; menghilang sendiri saat nilai diperbaiki karena
+   * halaman menghitung ulang turunan dari draft.
+   */
+  errSubmit?: { reps?: string; weight?: string }
+  /**
+   * Fokus ke field yang error saat submit gagal (§7.3 "Fokus
+   * error": field pertama yang salah difokus + scroll into view).
+   * Object baru tiap kali submit gagal → efek berjalan ulang walau
+   * fieldnya sama.
+   */
+  fokusSubmit?: { field: 'reps' | 'weight' } | null
 }
 
 const KELAS_FIELD = [
@@ -209,6 +223,8 @@ export function SetRow({
   onChange,
   onHapus,
   autoFokus,
+  errSubmit,
+  fokusSubmit,
 }: SetRowProps) {
   const baseId = useId()
   const idReps = `${baseId}-reps`
@@ -216,6 +232,7 @@ export function SetRow({
   const idBeban = `${baseId}-beban`
   const errBeban = `${baseId}-beban-err`
   const inputRepsRef = useRef<HTMLInputElement>(null)
+  const inputBebanRef = useRef<HTMLInputElement>(null)
 
   // Fokus otomatis ke input reps saat baru ditambahkan (§6.3
   // "Default & asumsi"). `setTimeout(0)` agar menang atas restorasi
@@ -225,6 +242,20 @@ export function SetRow({
     const t = window.setTimeout(() => inputRepsRef.current?.focus(), 0)
     return () => window.clearTimeout(t)
   }, [autoFokus])
+
+  // Fokus ke field yang error saat submit gagal validasi (T2-16,
+  // §7.3 "Fokus error" + scroll into view). Object referensi baru
+  // tiap submit gagal → efek berjalan ulang walau fieldnya sama.
+  useEffect(() => {
+    if (!fokusSubmit) return undefined
+    const t = window.setTimeout(() => {
+      const el = fokusSubmit.field === 'weight' ? inputBebanRef.current : inputRepsRef.current
+      el?.focus()
+      // §7.3: scroll into view (opsional di jsdom → optional call).
+      el?.scrollIntoView?.({ block: 'center' })
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [fokusSubmit])
 
   const pakaiBeban = trackingType !== 'bodyweight'
   const repsField = useTeksNilai(reps, parseReps, formatNilai)
@@ -264,13 +295,19 @@ export function SetRow({
     bebanField.setErr(validateWeight(bebanField.teks))
   }
 
+  // Error tampil: internal (blur, format) lebih dulu; bila null,
+  // pakai error submit (kelengkapan, T2-16) — keduanya saling
+  // melengkapi dan hilang saat nilai diperbaiki (§7.3).
+  const errRepsAkhir = repsField.err ?? errSubmit?.reps ?? null
+  const errBebanAkhir = bebanField.err ?? errSubmit?.weight ?? null
+
   const selReps = (
     <Field
       id={idReps}
       errId={errReps}
       ariaLabel={`Reps set ${nomor}`}
       teks={repsField.teks}
-      err={repsField.err}
+      err={errRepsAkhir}
       inputMode="numeric"
       placeholder="10"
       inputRef={inputRepsRef}
@@ -285,9 +322,10 @@ export function SetRow({
       errId={errBeban}
       ariaLabel={`Beban (kg) set ${nomor}`}
       teks={bebanField.teks}
-      err={bebanField.err}
+      err={errBebanAkhir}
       inputMode="decimal"
       placeholder="60"
+      inputRef={inputBebanRef}
       onInput={ubahBeban}
       onBlur={semakBeban}
     />

@@ -11,8 +11,11 @@
 //   "Buang perubahan" menghapus draft (via `onBuang`) lalu
 //   melanjutkan aksi keluar yang tertunda.
 //
-// Cakupan T2-15: O05 dua aksi (Tetap di sini / Buang perubahan).
-// Aksi **Simpan** pada O05 menyusul bersama alur save (T2-16).
+// Cakupan T2-15 + T2-16: O05 dengan dua aksi "Tetap di sini" /
+// "Buang perubahan"; **Simpan** (copy §6.11) ditambahkan setelah
+// alur save tersedia — pemanggil mengisi `onSimpan`, dialog menutup
+// lalu menjalankannya; bila validasi gagal, error tampil di form
+// (bukan di dialog).
 //
 // Tab ditutup/disegarkan ditangani `beforeunload` dengan dialog
 // bawaan browser (§6.11: "beforeunload (browser memakai dialog
@@ -35,6 +38,13 @@ export interface UnsavedGuardOptions {
   adaPerubahan: boolean
   /** Dipanggil saat pengguna memilih **Buang perubahan** — hapus draft (§8.9). */
   onBuang: () => void
+  /**
+   * Aksi **Simpan** pada O05 (§6.11): dialog menutup dulu, lalu
+   * alur simpan dijalankan; bila validasi gagal, error ditampilkan
+   * di form (bukan di dialog). Opsional — tanpa ini, O05 hanya
+   * dua aksi.
+   */
+  onSimpan?: () => void
 }
 
 export interface UnsavedGuard {
@@ -48,7 +58,11 @@ export interface UnsavedGuard {
   dialog: ReactNode
 }
 
-export function useUnsavedGuard({ adaPerubahan, onBuang }: UnsavedGuardOptions): UnsavedGuard {
+export function useUnsavedGuard({
+  adaPerubahan,
+  onBuang,
+  onSimpan,
+}: UnsavedGuardOptions): UnsavedGuard {
   const [terbuka, setTerbuka] = useState(false)
   const [aksiTertunda, setAksiTertunda] = useState<(() => void) | null>(null)
 
@@ -95,6 +109,16 @@ export function useUnsavedGuard({ adaPerubahan, onBuang }: UnsavedGuardOptions):
     lakukan?.()
   }, [onBuang, aksiTertunda])
 
+  // **Simpan** (§6.11 O05): tutup dialog dulu, lalu jalankan alur
+  // simpan. Aksi keluar yang tertunda dibatalkan — pengguna memilih
+  // menyimpan, bukan pergi. Bila validasi gagal, error tampil di
+  // form (dialog sudah tertutup).
+  const simpanDariO05 = useCallback(() => {
+    setTerbuka(false)
+    setAksiTertunda(null)
+    onSimpan?.()
+  }, [onSimpan])
+
   const dialog: ReactNode = terbuka ? (
     <ConfirmDialog
       open
@@ -105,6 +129,7 @@ export function useUnsavedGuard({ adaPerubahan, onBuang }: UnsavedGuardOptions):
       tone="danger"
       onCancel={tetapDiSini}
       onConfirm={buangPerubahan}
+      tertiaryAction={onSimpan ? { label: 'Simpan', onClick: simpanDariO05 } : undefined}
     />
   ) : null
 

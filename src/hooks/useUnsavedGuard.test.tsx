@@ -17,12 +17,14 @@ function Harness({
   adaPerubahan,
   onBuang,
   onLaku,
+  onSimpan,
 }: {
   adaPerubahan: boolean
   onBuang: () => void
   onLaku: () => void
+  onSimpan?: () => void
 }) {
-  const guard = useUnsavedGuard({ adaPerubahan, onBuang })
+  const guard = useUnsavedGuard({ adaPerubahan, onBuang, onSimpan })
   return (
     <div>
       <button type="button" onClick={() => guard.minta(onLaku)}>
@@ -33,8 +35,8 @@ function Harness({
   )
 }
 
-const buka = (adaPerubahan: boolean, onBuang = vi.fn(), onLaku = vi.fn()) => {
-  render(<Harness adaPerubahan={adaPerubahan} onBuang={onBuang} onLaku={onLaku} />)
+const buka = (adaPerubahan: boolean, onBuang = vi.fn(), onLaku = vi.fn(), onSimpan?: () => void) => {
+  render(<Harness adaPerubahan={adaPerubahan} onBuang={onBuang} onLaku={onLaku} onSimpan={onSimpan} />)
   return { onBuang, onLaku }
 }
 
@@ -140,5 +142,44 @@ describe('useUnsavedGuard — beforeunload (§8.7#8)', () => {
 
     unmount()
     expect(tembak()).toBe(false)
+  })
+})
+
+describe('useUnsavedGuard — aksi Simpan di O05 (T2-16, §6.11)', () => {
+  it('ada onSimpan → O05 menampilkan aksi "Simpan" ketiga', async () => {
+    const user = userEvent.setup()
+    buka(true, vi.fn(), vi.fn(), vi.fn())
+
+    await user.click(screen.getByRole('button', { name: 'Keluar' }))
+
+    // Urutan visual: Tetap di sini → Buang perubahan → Simpan.
+    const label = screen.getAllByRole('button').map((b) => b.textContent?.trim())
+    expect(label).toContain('Simpan')
+    expect(label.indexOf('Tetap di sini')).toBeLessThan(label.indexOf('Simpan'))
+    expect(label.indexOf('Buang perubahan')).toBeLessThan(label.indexOf('Simpan'))
+  })
+
+  it('klik "Simpan" → dialog tutup, onSimpan jalan, onBuang TIDAK (§6.11)', async () => {
+    const user = userEvent.setup()
+    const onSimpan = vi.fn()
+    const { onBuang, onLaku } = buka(true, vi.fn(), vi.fn(), onSimpan)
+
+    await user.click(screen.getByRole('button', { name: 'Keluar' }))
+    await user.click(screen.getByRole('button', { name: 'Simpan' }))
+
+    expect(dialogO05()).toBeNull() // dialog menutup dulu
+    expect(onSimpan).toHaveBeenCalledTimes(1)
+    expect(onBuang).not.toHaveBeenCalled() // bukan aksi destruktif
+    expect(onLaku).not.toHaveBeenCalled() // aksi keluar dibatalkan
+  })
+
+  it('tanpa onSimpan → O05 hanya dua aksi (perilaku T2-15 tetap)', async () => {
+    const user = userEvent.setup()
+    buka(true)
+
+    await user.click(screen.getByRole('button', { name: 'Keluar' }))
+
+    expect(screen.queryByRole('button', { name: 'Simpan' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Buang perubahan' })).toBeTruthy()
   })
 })

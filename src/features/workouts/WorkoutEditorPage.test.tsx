@@ -15,6 +15,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/Toast'
+import { AppError } from '@/lib/errors'
 import type { AsyncState } from '@/hooks/useAsync'
 import type { Exercise, SessionDraft } from '@/types/domain'
 import { draftKey } from '@/lib/draft-storage'
@@ -23,10 +24,16 @@ const h = vi.hoisted(() => ({
   useExercises: vi.fn(),
   /** Session auth untuk draft recovery (T2-14) — diatur per test. */
   sesi: null as { user: { id: string } } | null,
+  /** RPC save (T2-16) — diatur per test. */
+  simpan: vi.fn(),
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
   useExercises: h.useExercises,
+}))
+
+vi.mock('./api', () => ({
+  saveWorkoutSession: h.simpan,
 }))
 
 vi.mock('@/hooks/useAuth', () => ({
@@ -75,6 +82,7 @@ const buka = (path = '/workout/new') =>
           <Route path="/" element={<p>Halaman tujuan</p>} />
           <Route path="/exercises" element={<p>Halaman exercises</p>} />
           <Route path="/workout/new" element={<WorkoutEditorPage />} />
+          <Route path="/workout/:id" element={<p>Detail sesi</p>} />
           <Route path="/workout/:id/edit" element={<WorkoutEditorPage />} />
         </Routes>
       </ToastProvider>
@@ -93,6 +101,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.useExercises.mockReturnValue(data([BENCH, PUSHUP]))
   h.sesi = { user: { id: 'user-a' } }
+  h.simpan.mockResolvedValue('uuid-tes')
   localStorage.clear()
 })
 
@@ -158,9 +167,13 @@ describe('WorkoutEditorPage — SessionForm terpasang (T2-11)', () => {
     await user.type(nama, 'Leg Day')
 
     expect(nama.value).toBe('Leg Day')
-    // Submit valid tidak error → tidak ada alert inline.
+    // Submit dengan nama & tanggal valid → TANPA error inline
+    // SessionForm (nama/tanggal); kelengkapan (0 exercise) memang
+    // ditandai T2-16 di ringkasan bawah — bukan error field ini.
     fireEvent.submit(nama.closest('form')!)
-    expect(screen.queryAllByRole('alert')).toHaveLength(0)
+    expect(screen.queryByText('Nama sesi wajib diisi.')).toBeNull()
+    expect(screen.queryByText('Tanggal tidak valid.')).toBeNull()
+    expect(screen.getByText('Periksa 1 field yang ditandai.')).toBeTruthy()
   })
 })
 
@@ -534,5 +547,170 @@ describe('WorkoutEditorPage — unsaved guard & O05 (T2-15, §8.9)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Buang perubahan' }))
     expect(screen.getByText('Halaman exercises')).toBeTruthy()
+  })
+})
+
+describe('WorkoutEditorPage — save flow (T2-16, §8.7)', () => {
+  const nama = () => screen.getByLabelText('Nama workout') as HTMLInputElement
+  const key = () => draftKey('user-a', 'new')
+  /** Header (desktop) + sticky bar (mobile) → bisa ada DUA tombol. */
+  const tombolSimpan = () => screen.getAllByRole('button', { name: /Simpan (Workout|Perubahan)/ })
+  const containerBawah = () => document.querySelector('.fixed.inset-x-0.bottom-0')
+  const tungguAutosave = (ms = 650) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  /** Isi sesi valid:1 exercise + set1 terisi (reps 10, beban 40). */
+  const isiSesiValid = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await user.type(screen.getAllByLabelText('Reps set 1')[0] as HTMLInputElement, '10')
+    await user.type(screen.getAllByLabelText('Beban (kg) set 1')[0] as HTMLInputElement, '40')
+  }
+
+  it('save sukses → RPC, toast "Workout tersimpan.", navigasi detail, draft terhapus', async () => {
+    const user = userEvent.setup()
+    buka()
+    await isiSesiValid(user)
+
+    await user.click(tombolSimpan()[0]) // header desktop
+
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(h.simpan).toHaveBeenCalledTimes(1)
+    const payload = h.simpan.mock.calls[0][0] as SessionDraft
+    expect(payload.name).toMatch(/^Workout \d{1,2} [A-Z][a-z]{2} \d{4}$/)
+    expect(payload.exercises[0].exerciseId).toBe('e-bench')
+    expect(payload.exercises[0].sets).toHaveLength(1)
+    expect(payload.exercises[0].sets[0]).toMatchObject({ reps: 10, weight: 40 })
+
+    // Navigasi ke detail (§8.7#5) + draft dihapus (§8.6).
+    expect(screen.getByText('Detail sesi')).toBeTruthy()
+    expect(localStorage.getItem(key())).toBeNull()
+  })
+
+  it('save gagal → banner + "Coba lagi", form & draft dipertahankan (§8.7#6)', async () => {
+    const user = userEvent.setup()
+    h.simpan.mockRejectedValue(
+      new AppError('network', 'Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    )
+    buka()
+    await isiSesiValid(user)
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+
+    await user.click(tombolSimpan()[0])
+
+    expect(
+      await screen.findByText('Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    ).toBeTruthy()
+    const cobaLagi = screen.getByRole('button', { name: 'Coba lagi' })
+    expect(cobaLagi).toBeTruthy()
+    // TIDAK reset form, TIDAK pindah halaman (§8.7#6).
+    expect(nama().value).toBe('Push Day')
+    expect(screen.queryByText('Detail sesi')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Exercise dalam sesi' })).toBeTruthy()
+
+    // Draft tidak dihapus — autosave menulis ulang isi yang sama.
+    await tungguAutosave()
+    expect(localStorage.getItem(key())).not.toBeNull()
+
+    // **Coba lagi** → submit ulang, kini sukses.
+    h.simpan.mockClear()
+    h.simpan.mockResolvedValue('uuid-coba-lagi')
+    await user.click(cobaLagi)
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(h.simpan).toHaveBeenCalledTimes(1)
+  })
+
+  it('klik Simpan beruntun saat RPC berjalan → hanya 1 panggilan (§8.7#7)', async () => {
+    const user = userEvent.setup()
+    let selesai: (id: string) => void = () => {}
+    h.simpan.mockReturnValue(
+      new Promise<string>((resolve) => {
+        selesai = resolve
+      }),
+    )
+    buka()
+    await isiSesiValid(user)
+
+    const [header, bar] = tombolSimpan()
+    fireEvent.click(header)
+    fireEvent.click(bar)
+    fireEvent.click(header)
+    expect(h.simpan).toHaveBeenCalledTimes(1)
+
+    selesai('uuid-tunggu')
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(h.simpan).toHaveBeenCalledTimes(1)
+  })
+
+  it('tanpa exercise → ditolak dengan pesan jelas + ringkasan "Periksa 1 field"', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(tombolSimpan()[0])
+
+    expect(await screen.findByText('Tambahkan minimal satu exercise.')).toBeTruthy()
+    expect(screen.getByText('Periksa 1 field yang ditandai.')).toBeTruthy()
+    expect(h.simpan).not.toHaveBeenCalled()
+    // Fokus ke pemicu Tambah Exercise (§7.3 "Fokus error").
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tambah Exercise' })),
+    )
+  })
+
+  it('exercise tanpa set → ditolak "Setiap exercise minimal memiliki satu set."', async () => {
+    const user = userEvent.setup()
+    buka()
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Hapus satu-satunya set → exercise jadi tanpa set.
+    await user.click(screen.getAllByRole('button', { name: 'Hapus set 1' })[0])
+
+    await user.click(tombolSimpan()[0])
+
+    expect(await screen.findByText('Setiap exercise minimal memiliki satu set.')).toBeTruthy()
+    expect(screen.getByText('Periksa 1 field yang ditandai.')).toBeTruthy()
+    expect(h.simpan).not.toHaveBeenCalled()
+  })
+
+  it('sticky save bar (D8): ringkasan + Simpan full width mobile; desktop simpan di header', () => {
+    buka()
+
+    const bar = containerBawah()?.querySelector('.md\\:hidden')
+    expect(bar).toBeTruthy()
+    expect(bar?.querySelector('[aria-label="Ringkasan sesi"]')?.textContent).toContain('0 exercise')
+    const tombolBar = bar?.querySelector('button')
+    expect(tombolBar?.textContent).toBe('Simpan Workout')
+    expect(tombolBar?.className).toContain('w-full') // full width (wireframe §6.3)
+
+    // Desktop: tombol simpan di header (D8) — dua varian, dua elemen.
+    const header = document.querySelector('header')!
+    const tombolHeader = [...header.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Simpan Workout',
+    )
+    expect(tombolHeader).toBeTruthy()
+    expect(tombolSimpan()).toHaveLength(2)
+  })
+
+  it('O05 aksi "Simpan" → dialog tutup + validasi jalan di form (§6.11)', async () => {
+    const user = userEvent.setup()
+    buka()
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+
+    await user.click(screen.getByRole('button', { name: 'Kembali' }))
+    expect(screen.getByText('Meninggalkan halaman?')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Simpan' })).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Simpan' }))
+
+    // Dialog tertutup, masih di editor; validasi penuh berjalan →
+    // ringkasan error (0 exercise), RPC belum dipanggil.
+    expect(screen.queryByText('Meninggalkan halaman?')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'Workout Baru' })).toBeTruthy()
+    expect(screen.getByText('Periksa 1 field yang ditandai.')).toBeTruthy()
+    expect(h.simpan).not.toHaveBeenCalled()
+    expect(nama().value).toBe('Push Day') // input utuh
   })
 })
