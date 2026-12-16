@@ -32,24 +32,29 @@
 //   ditemukan. Lanjutkan catatan yang belum disimpan?"** (§6.5)
 //   dengan **Lanjutkan** (init draft) / **Buang** → **O04**
 //   konfirmasi → draft dihapus, form tetap (wireframe §6.5).
+// - **Unsaved guard** (T2-15, §8.9): tombol kembali `[←]` header
+//   dan fallback tautan keluar di ExercisePicker melewati
+//   `useUnsavedGuard` → **O05** "Meninggalkan halaman?" bila ada
+//   perubahan (Tetap di sini / Buang perubahan); `beforeunload`
+//   untuk tutup/segarkan tab (§8.7#8). Tanpa perubahan → navigasi
+//   langsung tanpa dialog.
 // - Ringkasan **derivatif** (`ringkasanDraft`): hitungan + volume
 //   mengikuti kalkulasi §7 — `null` tampil **N/A**, bukan 0 kg
 //   (§7.1/§7.6, acceptance T2-10).
 //
-// TODO(T2-15): route blocker + `beforeunload` (O05) saat ada
-// perubahan belum disimpan.
 // TODO(T2-16): `SessionForm.onValidSubmit` → simpan workout,
 // hapus draft setelah save sukses (§8.6); ringkasan pindah ke
 // sticky save bar mobile (D8) + tombol simpan di header desktop.
 // ============================================================
 
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useToast } from '@/components/ui/Toast'
 import { Banner } from '@/components/ui/Banner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { Button } from '@/components/ui/Button'
+import { Button, IconButton } from '@/components/ui/Button'
 import { useAuth } from '@/hooks/useAuth'
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { formatNumberID } from '@/lib/calculations'
 import {
   DRAFT_DEBOUNCE_MS,
@@ -85,12 +90,29 @@ const IKON_TAMBAH = (
   </svg>
 )
 
+/** Tombol kembali header editor (wireframe §6.3 `[←]`, pemicu O05 §8.9). */
+const IKON_KEMBALI = (
+  <svg
+    aria-hidden="true"
+    className="h-5 w-5"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M19 12H5M12 19l-7-7 7-7" />
+  </svg>
+)
+
 export function WorkoutEditorPage() {
   const { id } = useParams()
   const mode: EditorMode = id ? 'edit' : 'create'
   const judul = mode === 'edit' ? 'Edit Workout' : 'Workout Baru'
 
   const [draft, dispatch] = useReducer(editorReducer, mode, draftAwal)
+  const navigate = useNavigate()
   const [pickerTerbuka, setPickerTerbuka] = useState(false)
   // Index exercise yang baru ditambahkan → SetRow pertamanya
   // mendapat `autoFokus` (§6.3 "Default & asumsi").
@@ -147,6 +169,28 @@ export function WorkoutEditorPage() {
     }, DRAFT_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [draft, userId, sesiId, draftDitemukan, baseline])
+
+  // --- Unsaved guard (T2-15, §8.9) ---
+  // "Ada perubahan" = draft ≠ baseline, sama seperti autosave
+  // (§8.9: bandingkan state form dengan baseline).
+  const adaPerubahan = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const guard = useUnsavedGuard({
+    adaPerubahan,
+    onBuang: () => {
+      if (userId) hapusDraft(userId, sesiId)
+    },
+  })
+
+  // Tombol `[←]` header (wireframe §6.3): `history.back` bila ada
+  // entry sebelumnya; entry pertama (mis. tab baru langsung ke
+  // editor) → ke dashboard agar tidak macet.
+  const keBelakang = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx
+    guard.minta(() => {
+      if (typeof idx === 'number' && idx > 0) navigate(-1)
+      else navigate('/')
+    })
+  }
 
   // Bersihkan penanda setelah kesempatan pertama agar remount yang
   // tidak terkait (mis. reorder) tidak ikut mencuri fokus.
@@ -240,7 +284,13 @@ export function WorkoutEditorPage() {
   return (
     <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       <div className="mx-auto w-full max-w-5xl px-4">
-        <header className="mb-4">
+        <header className="mb-4 flex items-center gap-1">
+          <IconButton
+            label="Kembali"
+            icon={IKON_KEMBALI}
+            onClick={keBelakang}
+            className="-ml-2 text-ink"
+          />
           <h1 className="text-xl font-bold text-ink">{judul}</h1>
         </header>
 
@@ -329,7 +379,14 @@ export function WorkoutEditorPage() {
           onClose={() => setPickerTerbuka(false)}
           onSelect={tambahExercise}
           usedExerciseIds={draft.exercises.map((entry) => entry.exerciseId)}
+          onMintaNavigasi={guard.minta}
         />
+
+        {/* O05 — Meninggalkan halaman (§8.9): tombol kembali /
+            tautan keluar melewati guard; "Buang perubahan" menghapus
+            draft lalu melanjutkan navigasi. Aksi "Simpan" menyusul
+            T2-16. */}
+        {guard.dialog}
 
         {/* O04 — Buang draft (§6.5: "Buang" membuka O04, lalu
             setelah dikonfirmasi draft dihapus dan form tetap"). */}

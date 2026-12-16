@@ -68,9 +68,12 @@ const data = (daftar: Exercise[]): AsyncState<Exercise[]> => ({
 
 const buka = (path = '/workout/new') =>
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={['/', path]}>
       <ToastProvider>
         <Routes>
+          {/* Halaman tujuan untuk guard kembali (T2-15). */}
+          <Route path="/" element={<p>Halaman tujuan</p>} />
+          <Route path="/exercises" element={<p>Halaman exercises</p>} />
           <Route path="/workout/new" element={<WorkoutEditorPage />} />
           <Route path="/workout/:id/edit" element={<WorkoutEditorPage />} />
         </Routes>
@@ -434,5 +437,102 @@ describe('WorkoutEditorPage — draft storage & pemulihan (T2-14, §8.6)', () =>
     expect(nama().value).toBe('Push Day') // mengetik tetap jalan
 
     spy.mockRestore()
+  })
+})
+
+describe('WorkoutEditorPage — unsaved guard & O05 (T2-15, §8.9)', () => {
+  const nama = () => screen.getByLabelText('Nama workout') as HTMLInputElement
+  const dialogO05 = () => screen.queryByText('Meninggalkan halaman?')
+  const key = () => draftKey('user-a', 'new')
+  const tungguAutosave = (ms = 650) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  it('tanpa perubahan → tombol Kembali langsung keluar, tanpa dialog', async () => {
+    const user = userEvent.setup()
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Kembali' }))
+
+    expect(dialogO05()).toBeNull()
+    expect(screen.getByText('Halaman tujuan')).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Workout Baru' })).toBeNull()
+  })
+
+  it('ada perubahan → O05; "Tetap di sini" → tetap di editor, input utuh', async () => {
+    const user = userEvent.setup()
+    buka()
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+
+    await user.click(screen.getByRole('button', { name: 'Kembali' }))
+    expect(dialogO05()).toBeTruthy()
+    expect(screen.getByText('Anda memiliki perubahan yang belum disimpan.')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Tetap di sini' }))
+
+    expect(dialogO05()).toBeNull()
+    expect(screen.queryByText('Halaman tujuan')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'Workout Baru' })).toBeTruthy()
+    expect(nama().value).toBe('Push Day') // input dipertahankan
+  })
+
+  it('"Buang perubahan" → draft terhapus & navigasi dilanjutkan', async () => {
+    const user = userEvent.setup()
+    buka()
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+    await tungguAutosave()
+    expect(localStorage.getItem(key())).not.toBeNull() // autosave menulis dulu
+
+    await user.click(screen.getByRole('button', { name: 'Kembali' }))
+    await user.click(screen.getByRole('button', { name: 'Buang perubahan' }))
+
+    expect(dialogO05()).toBeNull()
+    expect(screen.getByText('Halaman tujuan')).toBeTruthy()
+    expect(localStorage.getItem(key())).toBeNull()
+  })
+
+  it('refresh/close tab: beforeunload diblokir hanya saat ada perubahan', () => {
+    const tembak = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    buka()
+    expect(tembak()).toBe(false)
+
+    fireEvent.change(nama(), { target: { value: 'Ada Perubahan' } })
+    expect(tembak()).toBe(true)
+  })
+
+  it('tanpa perubahan → tautan "Kelola exercise" pindah langsung (tanpa O05)', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    buka()
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await screen.findByRole('list', { name: 'Daftar exercise' })
+    await user.click(screen.getByRole('link', { name: 'Kelola exercise →' }))
+
+    expect(screen.getByText('Halaman exercises')).toBeTruthy()
+    expect(dialogO05()).toBeNull()
+  })
+
+  it('ada perubahan → tautan "Kelola exercise" menampilkan O05 dulu (§8.9)', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    buka()
+    await user.clear(nama())
+    await user.type(nama(), 'Push Day')
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await screen.findByRole('list', { name: 'Daftar exercise' })
+    await user.click(screen.getByRole('link', { name: 'Kelola exercise →' }))
+
+    expect(dialogO05()).toBeTruthy()
+    expect(screen.queryByText('Halaman exercises')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Buang perubahan' }))
+    expect(screen.getByText('Halaman exercises')).toBeTruthy()
   })
 })

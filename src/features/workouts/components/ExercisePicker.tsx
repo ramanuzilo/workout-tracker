@@ -77,6 +77,13 @@ export interface ExercisePickerProps {
   onSelect: (exercise: Exercise) => void
   /** id exercise yang sudah ada di sesi → catatan halus (§6.4). */
   usedExerciseIds?: string[]
+  /**
+   * Picker akan pindah route di tab yang sama (fallback saat tab
+   * baru diblokir). Pemilik (editor) boleh menunda aksi lewat
+   * guard O05 bila ada perubahan belum disimpan (T2-15, §8.9
+   * "memilih item navigasi"). Tanpa prop → navigasi langsung.
+   */
+  onMintaNavigasi?: (lakukan: () => void) => void
 }
 
 export function ExercisePicker({
@@ -84,6 +91,7 @@ export function ExercisePicker({
   onClose,
   onSelect,
   usedExerciseIds = [],
+  onMintaNavigasi,
 }: ExercisePickerProps) {
   const navigate = useNavigate()
   const hrefExercise = useHref('/exercises')
@@ -116,8 +124,11 @@ export function ExercisePicker({
       tab.opener = null
       return
     }
-    // Tab diblokir → tetap di tab yang sama (draft dipulihkan T2-14).
-    navigate('/exercises')
+    // Tab diblokir → tetap di tab yang sama (draft dipulihkan
+    // T2-14); guard O05 bila ada perubahan (T2-15).
+    const pindah = () => navigate('/exercises')
+    if (onMintaNavigasi) onMintaNavigasi(pindah)
+    else pindah()
   }
 
   const onKelolaClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
