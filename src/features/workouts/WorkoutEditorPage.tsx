@@ -82,6 +82,7 @@ import { getWorkoutSession, saveWorkoutSession } from './api'
 import type { Exercise, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
+import { LayarTidakDitemukan } from './components/LayarTidakDitemukan'
 import { SessionForm, type SessionFormPatch } from './components/SessionForm'
 import {
   draftAwal,
@@ -123,48 +124,8 @@ const IKON_KEMBALI = (
   </svg>
 )
 
-/**
- * Layar **Tidak ditemukan** untuk editor (UI_UX_SPEC §6.11,
- * §422 "Link ke sesi yang tidak ada atau bukan milik pengguna"):
- * ikon + judul + alasan singkat TANPA detail teknis/URL, CTA
- * **Kembali ke History**. `NotFoundPage` (route `*`) tidak dipakai
- * langsung — copy ("Halaman tidak ditemukan") dan CTA ("Ke
- * Dashboard") berbeda dari kontrak sesi.
- */
-function LayarTidakDitemukan({ onHistory }: { onHistory: () => void }) {
-  return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
-      <span
-        aria-hidden="true"
-        className="flex h-16 w-16 items-center justify-center rounded-card border border-line bg-surface"
-      >
-        <svg
-          className="h-7 w-7 text-ink-muted"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-4.3-4.3" />
-        </svg>
-      </span>
-      <h2 className="mt-4 text-xl font-bold text-ink">Workout tidak ditemukan</h2>
-      <p className="mt-1 max-w-xs text-sm text-ink-muted">
-        Data mungkin sudah dihapus atau bukan milik akun ini.
-      </p>
-      <Button
-        variant="primary"
-        size="lg"
-        className="mt-5 w-full max-w-xs"
-        onClick={onHistory}
-      >
-        Kembali ke History
-      </Button>
-    </div>
-  )
-}
+// Layar **Tidak ditemukan** (§6.11) kini berbagi komponen dengan
+// SessionDetailPage (T2-18) — lihat components/LayarTidakDitemukan.
 
 // ------------------------------------------------------------
 // Status muat data edit (T2-17, §6.6):
