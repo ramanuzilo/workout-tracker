@@ -9,23 +9,29 @@
 // beban, volume per set; bodyweight → `—`), skeleton saat memuat
 // (§11.3), layar **Tidak ditemukan** + CTA History (§6.11), banner
 // **Coba lagi** saat gagal muat, dan aksi Edit → `/workout/:id/edit`.
-// Tombol **Hapus workout** dikunci keberadaannya saja — O03 +
-// `deleteWorkoutSession` menyusul T2-19.
+// T2-19: `deleteWorkoutSession` di-mock → **O03** (dialog menyebut
+// nama sesi + sifat permanen, fokus Batal), Batal tanpa API,
+// konfirmasi → hapus + toast "Workout dihapus." + navigasi History,
+// gagal → banner + data tetap + **Coba lagi** retry (§8.8).
 // ============================================================
 
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '@/components/ui/Toast'
 import { AppError } from '@/lib/errors'
 import type { Exercise, WorkoutSession } from '@/types/domain'
 
 const h = vi.hoisted(() => ({
   /** `getWorkoutSession` (§6.6) — diatur per test. */
   muat: vi.fn(),
+  /** `deleteWorkoutSession` (§6.3, T2-19) — diatur per test. */
+  hapus: vi.fn(),
 }))
 
 vi.mock('./api', () => ({
   getWorkoutSession: h.muat,
+  deleteWorkoutSession: h.hapus,
 }))
 
 import { SessionDetailPage } from './SessionDetailPage'
@@ -80,17 +86,20 @@ const SESI: WorkoutSession = {
 const buka = (path = '/workout/sesi-1') =>
   render(
     <MemoryRouter initialEntries={['/history', path]}>
-      <Routes>
-        <Route path="/history" element={<p>Halaman history</p>} />
-        <Route path="/workout/:id" element={<SessionDetailPage />} />
-        <Route path="/workout/:id/edit" element={<p>Halaman edit</p>} />
-      </Routes>
+      <ToastProvider>
+        <Routes>
+          <Route path="/history" element={<p>Halaman history</p>} />
+          <Route path="/workout/:id" element={<SessionDetailPage />} />
+          <Route path="/workout/:id/edit" element={<p>Halaman edit</p>} />
+        </Routes>
+      </ToastProvider>
     </MemoryRouter>,
   )
 
 beforeEach(() => {
   vi.clearAllMocks()
   h.muat.mockResolvedValue(SESI)
+  h.hapus.mockResolvedValue(undefined)
 })
 
 describe('SessionDetailPage — konten (§6.6)', () => {
@@ -226,11 +235,99 @@ describe('SessionDetailPage — aksi (§6.6)', () => {
     expect(screen.getByText('Halaman edit')).toBeTruthy()
   })
 
-  it('Hapus workout tampil terpisah (penyambungan O03 menyusul T2-19)', async () => {
+  it('Hapus workout tampil terpisah di bawah (danger, §6.6)', async () => {
     buka()
     await screen.findByRole('heading', { name: 'Push Day' })
     const tombol = screen.getAllByRole('button', { name: 'Hapus workout' })
     expect(tombol).toHaveLength(1)
     expect(tombol[0].className).toContain('bg-danger')
+  })
+})
+
+describe('SessionDetailPage — hapus workout (O03, T2-19)', () => {
+  /** Buka dialog O03 dari tombol Hapus; tunggu konfirmasi armed. */
+  const bukaDialog = async () => {
+    buka()
+    await screen.findByRole('heading', { name: 'Push Day' })
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus workout' }))
+    const dialog = await screen.findByRole('dialog')
+    // Tombol konfirmasi baru aktif SETELAH dialog tampil (O03).
+    await waitFor(() => {
+      const konfirmasi = within(dialog).getByRole('button', {
+        name: 'Hapus workout',
+      }) as HTMLButtonElement
+      expect(konfirmasi.disabled).toBe(false)
+    })
+    return dialog
+  }
+
+  it('O03: judul, pesan menyebut nama sesi + sifat permanen, fokus awal Batal', async () => {
+    const dialog = await bukaDialog()
+    expect(within(dialog).getByRole('heading', { name: 'Hapus workout?' })).toBeTruthy()
+    expect(within(dialog).getByText(/"Push Day" akan dihapus permanen/)).toBeTruthy()
+    expect(within(dialog).getByText(/tidak dapat dibatalkan/)).toBeTruthy()
+    // Fokus awal pada Batal, bukan aksi destruktif (§6.11 O03).
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole('button', { name: 'Batal' }),
+      ),
+    )
+  })
+
+  it('Batal menutup dialog tanpa memanggil API — data tetap tampil', async () => {
+    const dialog = await bukaDialog()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Batal' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    expect(h.hapus).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Push Day' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Total volume' })).toBeTruthy()
+  })
+
+  it('konfirmasi → hapus(id) + toast "Workout dihapus." + navigasi History', async () => {
+    const dialog = await bukaDialog()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus workout' }))
+
+    expect(await screen.findByText('Workout dihapus.')).toBeTruthy()
+    expect(await screen.findByText('Halaman history')).toBeTruthy()
+    expect(h.hapus).toHaveBeenCalledTimes(1)
+    expect(h.hapus).toHaveBeenCalledWith('sesi-1')
+  })
+
+  it('saat proses: dialog terbuka dengan "Menghapus…" + Batal disabled', async () => {
+    h.hapus.mockReturnValue(new Promise(() => {})) // tak pernah selesai
+    const dialog = await bukaDialog()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus workout' }))
+
+    expect(await within(dialog).findByRole('button', { name: 'Menghapus…' })).toBeTruthy()
+    const batal = within(dialog).getByRole('button', { name: 'Batal' }) as HTMLButtonElement
+    expect(batal.disabled).toBe(true)
+    expect(screen.getByRole('heading', { name: 'Push Day' })).toBeTruthy()
+  })
+
+  it('gagal → banner + data tetap; Coba lagi → retry sukses → History', async () => {
+    h.hapus
+      .mockRejectedValueOnce(
+        new AppError('network', 'Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+      )
+      .mockResolvedValueOnce(undefined)
+    const dialog = await bukaDialog()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus workout' }))
+
+    // Gagal: dialog tertutup, banner tampil, SELURUH data tetap (§8.8).
+    expect(
+      await screen.findByText('Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Push Day' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Total volume' })).toBeTruthy()
+
+    // **Coba lagi** (§11.5) → retry → sukses → toast + History.
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(await screen.findByText('Workout dihapus.')).toBeTruthy()
+    expect(await screen.findByText('Halaman history')).toBeTruthy()
+    expect(h.hapus).toHaveBeenCalledTimes(2)
+    expect(h.hapus).toHaveBeenNthCalledWith(1, 'sesi-1')
+    expect(h.hapus).toHaveBeenNthCalledWith(2, 'sesi-1')
   })
 })

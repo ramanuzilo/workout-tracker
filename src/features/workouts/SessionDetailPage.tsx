@@ -23,15 +23,22 @@
 //   pernah `0 kg`).
 // - Aksi: **Edit Workout** → `/workout/:id/edit` (primary, mobile
 //   di bawah + pemisah "atau"; desktop di header) dan **Hapus
-//   workout** (danger, terpisah di bawah). Tombol Hapus BELUM
-//   tersambung — O03 + `deleteWorkoutSession` menyusul T2-19.
+//   workout** (danger, terpisah di bawah).
+// - **Hapus (T2-19, §8.8):** tombol → **O03** `ConfirmDialog` yang
+//   menyebut nama sesi + "tidak dapat dibatalkan"; konfirmasi →
+//   `deleteWorkoutSession(id)` (cascade child, §5.3) dengan label
+//   **"Menghapus…"**; sukses → toast **"Workout dihapus."** +
+//   navigasi `/history`; gagal → dialog tertutup, **banner error +
+//   Coba lagi** (retry) dan data tetap tampil (§6.6 "Hapus").
 // ============================================================
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Banner } from '@/components/ui/Banner'
 import { Button, IconButton } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { SkeletonList, SkeletonText } from '@/components/ui/Skeleton'
+import { useToast } from '@/components/ui/Toast'
 import { AppError, mapSupabaseError } from '@/lib/errors'
 import {
   exerciseVolume,
@@ -41,7 +48,7 @@ import {
 } from '@/lib/calculations'
 import { formatDateID } from '@/lib/date'
 import { LABEL_KATEGORI, LABEL_TRACKING } from '@/features/exercises/labels'
-import { getWorkoutSession } from './api'
+import { deleteWorkoutSession, getWorkoutSession } from './api'
 import { LayarTidakDitemukan } from './components/LayarTidakDitemukan'
 import type { WorkoutSession } from '@/types/domain'
 
@@ -113,6 +120,46 @@ export function SessionDetailPage() {
       batal = true
     }
   }, [id, epochMuat])
+
+  // --- Hapus workout (T2-19, §8.8 delete flow / O03 §6.11) ---
+  const toast = useToast()
+  /** Dialog **O03** terbuka? */
+  const [dialogHapus, setDialogHapus] = useState(false)
+  /** Proses hapus → label "Menghapus…" + dialog tak bisa ditutup. */
+  const [menghapus, setMenghapus] = useState(false)
+  /** Guard sinkron — cegah double-klik konfirmasi (pola §8.7#7). */
+  const menghapusRef = useRef(false)
+  /** Banner error hapus + **Coba lagi** (§6.6 "Hapus", §11.5). */
+  const [errorHapus, setErrorHapus] = useState<AppError | null>(null)
+
+  const bukaDialogHapus = () => {
+    setErrorHapus(null)
+    setDialogHapus(true)
+  }
+
+  /** Konfirmasi O03 → `deleteWorkoutSession`; sukses → toast +
+   *  navigasi History; gagal → data tetap + banner (§8.8). */
+  const jalankanHapus = async () => {
+    if (!sesi || menghapusRef.current) return
+    menghapusRef.current = true
+    setMenghapus(true)
+    setErrorHapus(null)
+    try {
+      await deleteWorkoutSession(sesi.id)
+      setDialogHapus(false)
+      toast.success('Workout dihapus.')
+      navigate('/history')
+    } catch (err) {
+      // Gagal: SELURUH data tetap tampil (§6.6 "Setelah gagal:
+      // banner error, data tetap tampil"); dialog tertutup agar
+      // banner + **Coba lagi** terlihat (§11.5).
+      setDialogHapus(false)
+      setErrorHapus(err instanceof AppError ? err : mapSupabaseError(err))
+    } finally {
+      menghapusRef.current = false
+      setMenghapus(false)
+    }
+  }
 
   // Kembali: `history.back` bila ada entry sebelumnya (biasanya
   // History); entry pertama (tab baru langsung ke URL) → History.
@@ -192,6 +239,16 @@ export function SessionDetailPage() {
           <Button onClick={keEdit}>Edit</Button>
         </div>
       </header>
+
+      {/* Banner error hapus (§6.6 "Setelah gagal: banner error,
+          data tetap tampil") + **Coba lagi** (§11.5) → retry. */}
+      {errorHapus && (
+        <div className="mb-4">
+          <Banner action={{ label: 'Coba lagi', onClick: jalankanHapus, loading: menghapus }}>
+            {errorHapus.userMessage}
+          </Banner>
+        </div>
+      )}
 
       {/* Kartu TOTAL VOLUME (§6.6 "Ringkasan"): volume sesi +
           jumlah set; `N/A` bila tanpa external load (§7.1). */}
@@ -344,15 +401,30 @@ export function SessionDetailPage() {
           atau
           <span aria-hidden="true" className="h-px flex-1 bg-line" />
         </div>
-        {/* TODO(T2-19): sambungkan ke O03 (ConfirmDialog yang
-            menyebut nama sesi) + `deleteWorkoutSession(id)` —
-            T2-18 hanya mengunci keberadaan & posisi aksi ini. */}
+        {/* **Hapus workout** (T2-19): danger terpisah di bawah
+            (§6.6 wireframe) → **O03** di bawah. */}
         <div className="flex justify-center">
-          <Button variant="danger" className="w-full md:w-auto">
+          <Button variant="danger" className="w-full md:w-auto" onClick={bukaDialogHapus}>
             Hapus workout
           </Button>
         </div>
       </div>
+
+      {/* O03 — konfirmasi hapus workout (§6.11): judul + pesan
+          menyebut nama sesi & sifat permanen (§8.8); fokus awal
+          Batal, Esc/backdrop = Batal, "Menghapus…" saat proses —
+          semuanya ditangani `ConfirmDialog` (T1-12). */}
+      <ConfirmDialog
+        open={dialogHapus}
+        title="Hapus workout?"
+        message={`"${sesi.name}" akan dihapus permanen, termasuk semua set dan volumenya. Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel="Hapus workout"
+        cancelLabel="Batal"
+        processing={menghapus}
+        processingLabel="Menghapus…"
+        onCancel={() => setDialogHapus(false)}
+        onConfirm={jalankanHapus}
+      />
     </div>
   )
 }

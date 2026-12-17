@@ -1,5 +1,6 @@
 // ============================================================
-// EVOLTRA — Workout API (TECH_SPEC.md §6.4, §8.7, backlog T2-16)
+// EVOLTRA — Workout API (TECH_SPEC.md §6.3, §6.4, §8.7, §8.8,
+// backlog T2-16, T2-19)
 //
 // Kontrak:
 // - `saveWorkoutSession(draft)` memanggil RPC `save_workout_session`
@@ -188,6 +189,38 @@ export async function saveWorkoutSession(
     })
     if (error) throw mapSupabaseError(error)
     return data
+  } catch (err) {
+    // AppError dari pemetaan di atas diteruskan apa adanya.
+    if (err instanceof AppError) throw err
+    // Jaringan/exception tak terduga → pemetaan ramah (§6.7).
+    throw mapSupabaseError(err)
+  }
+}
+
+// ============================================================
+// T2-19 — deleteWorkoutSession (TECH_SPEC.md §6.3, §8.8)
+// ============================================================
+
+/**
+ * Hapus satu session (T2-19, §6.3: `delete().eq('id', id)` → void).
+ *
+ * - Child (`workout_exercises`, `workout_sets`) ikut terhapus via
+ *   `on delete cascade` (§5.3) — klien tidak menghapus anak satu
+ *   per satu.
+ * - RLS `sessions_delete_own` (§5.x): baris milik orang lain tidak
+ *   terhapus (0 baris, tanpa error §12.2) — jalur UI-nya tidak
+ *   pernah terbuka: sesi orang lain sudah not-found di detail
+ *   (T2-18).
+ * - Error → `mapSupabaseError` (§6.7); pesan mentah Supabase tidak
+ *   pernah sampai ke UI.
+ */
+export async function deleteWorkoutSession(
+  id: string,
+  klien: Klien = supabase,
+): Promise<void> {
+  try {
+    const { error } = await klien.from('workout_sessions').delete().eq('id', id)
+    if (error) throw mapSupabaseError(error)
   } catch (err) {
     // AppError dari pemetaan di atas diteruskan apa adanya.
     if (err instanceof AppError) throw err

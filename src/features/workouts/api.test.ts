@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { rpc: h.rpc, from: h.from },
 }))
 
-import { getWorkoutSession, kePayload, saveWorkoutSession } from './api'
+import { deleteWorkoutSession, getWorkoutSession, kePayload, saveWorkoutSession } from './api'
 
 /** Chain `from().select().eq().single()` untuk query getWorkoutSession. */
 function builderSelect(hasil: unknown) {
@@ -278,6 +278,56 @@ describe('getWorkoutSession — §6.6', () => {
     b.single.mockRejectedValue(new TypeError('Failed to fetch'))
 
     const error = await getWorkoutSession('sesi-1').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).code).toBe('network')
+    expect((error as AppError).userMessage).not.toContain('Failed to fetch')
+  })
+})
+
+// ------------------------------------------------------------
+// T2-19 — deleteWorkoutSession (§6.3: delete().eq('id', id))
+// ------------------------------------------------------------
+
+/** Chain `from().delete().eq()` — `eq` menyelesaikan permintaan. */
+function builderHapus(hasil: { error: unknown }) {
+  const b = {
+    delete: vi.fn(),
+    eq: vi.fn(),
+  }
+  b.delete.mockReturnThis()
+  b.eq.mockResolvedValue(hasil)
+  h.from.mockReturnValue(b)
+  return b
+}
+
+describe('deleteWorkoutSession — §6.3 (T2-19)', () => {
+  it('kontrak: from(workout_sessions).delete().eq(id) → void', async () => {
+    const b = builderHapus({ error: null })
+
+    await expect(deleteWorkoutSession('sesi-1')).resolves.toBeUndefined()
+
+    expect(h.from).toHaveBeenCalledWith('workout_sessions')
+    expect(b.delete).toHaveBeenCalledTimes(1)
+    // Hanya filter id (§6.3) — child dihapus server lewat cascade.
+    expect(b.eq).toHaveBeenCalledWith('id', 'sesi-1')
+  })
+
+  it('error server → AppError terpetakan, tanpa pesan mentah', async () => {
+    builderHapus({ error: { code: '42501', message: 'new row violates row-level security' } })
+
+    const error = await deleteWorkoutSession('sesi-1').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).code).toBe('forbidden')
+    expect((error as AppError).userMessage).not.toContain('row-level security')
+  })
+
+  it('jaringan gagal → AppError network yang ramah', async () => {
+    const b = builderHapus({ error: null })
+    b.eq.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    const error = await deleteWorkoutSession('sesi-1').catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(AppError)
     expect((error as AppError).code).toBe('network')
