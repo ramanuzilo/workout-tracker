@@ -1,6 +1,6 @@
 // ============================================================
 // EVOLTRA — uji WorkoutEditorPage (UI_UX_SPEC.md §6.3/§6.4,
-// backlog T2-10)
+// backlog T2-10 … T2-17)
 //
 // useExercises di-mock (picker tidak menarik jaringan): halaman
 // diuji perilaku UI — judul per mode, ringkasan derivatif (N/A
@@ -8,6 +8,9 @@
 // daftar + toast "X ditambahkan." (§6.4), id terpakai dikirim ke
 // picker. Perilaku reducer ada di editor-reducer.test.ts (29 tes);
 // perilaku picker ada di ExercisePicker.test.tsx (T2-02).
+// T2-17: `getWorkoutSession` di-mock → muat data edit (§6.6),
+// skeleton saat memuat, layar **Tidak ditemukan** (§6.11) + CTA
+// History, baseline = data server, dan save edit membawa `id`.
 // ============================================================
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -17,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/Toast'
 import { AppError } from '@/lib/errors'
 import type { AsyncState } from '@/hooks/useAsync'
-import type { Exercise, SessionDraft } from '@/types/domain'
+import type { Exercise, SessionDraft, WorkoutSession } from '@/types/domain'
 import { draftKey } from '@/lib/draft-storage'
 
 const h = vi.hoisted(() => ({
@@ -26,6 +29,8 @@ const h = vi.hoisted(() => ({
   sesi: null as { user: { id: string } } | null,
   /** RPC save (T2-16) — diatur per test. */
   simpan: vi.fn(),
+  /** `getWorkoutSession` (T2-17, §6.6) — diatur per test. */
+  muat: vi.fn(),
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
@@ -34,6 +39,7 @@ vi.mock('@/hooks/useExercises', () => ({
 
 vi.mock('./api', () => ({
   saveWorkoutSession: h.simpan,
+  getWorkoutSession: h.muat,
 }))
 
 vi.mock('@/hooks/useAuth', () => ({
@@ -73,6 +79,47 @@ const data = (daftar: Exercise[]): AsyncState<Exercise[]> => ({
   refetch: vi.fn(),
 })
 
+/**
+ * Hasil `getWorkoutSession` (T2-17, §6.6) — bentuk camelCase dan
+ * ter-sort client oleh API; halaman tinggal normalisasi + `init`.
+ * `order` mengikuti DB yang 1-based (constraint `> 0`, §5.3) —
+ * state editor menormalisasi ulang ke 0-based (§8.5).
+ */
+const SESI_EDIT: WorkoutSession = {
+  id: 'sesi-edit-1',
+  name: 'Push Day',
+  workoutDate: '2026-12-10',
+  notes: 'Catatan lama',
+  exercises: [
+    {
+      id: 'we-0',
+      exerciseId: 'e-bench',
+      order: 1,
+      exercise: BENCH,
+      sets: [
+        { id: 'st-1', setNumber: 1, reps: 10, weight: 60 },
+        { id: 'st-2', setNumber: 2, reps: 8, weight: 62.5 },
+      ],
+    },
+    {
+      id: 'we-1',
+      exerciseId: 'e-pushup',
+      order: 2,
+      exercise: PUSHUP,
+      sets: [{ id: 'st-3', setNumber: 1, reps: 15, weight: 0 }],
+    },
+  ],
+}
+
+/** Draft setara `SESI_EDIT` (key `id` ikut — mode edit, §8.6). */
+const DRAFT_EDIT: SessionDraft = {
+  id: SESI_EDIT.id,
+  name: SESI_EDIT.name,
+  workoutDate: SESI_EDIT.workoutDate,
+  notes: SESI_EDIT.notes ?? '',
+  exercises: SESI_EDIT.exercises,
+}
+
 const buka = (path = '/workout/new') =>
   render(
     <MemoryRouter initialEntries={['/', path]}>
@@ -81,6 +128,8 @@ const buka = (path = '/workout/new') =>
           {/* Halaman tujuan untuk guard kembali (T2-15). */}
           <Route path="/" element={<p>Halaman tujuan</p>} />
           <Route path="/exercises" element={<p>Halaman exercises</p>} />
+          {/* CTA "Kembali ke History" (T2-17, §6.11). */}
+          <Route path="/history" element={<p>Halaman history</p>} />
           <Route path="/workout/new" element={<WorkoutEditorPage />} />
           <Route path="/workout/:id" element={<p>Detail sesi</p>} />
           <Route path="/workout/:id/edit" element={<WorkoutEditorPage />} />
@@ -102,6 +151,7 @@ beforeEach(() => {
   h.useExercises.mockReturnValue(data([BENCH, PUSHUP]))
   h.sesi = { user: { id: 'user-a' } }
   h.simpan.mockResolvedValue('uuid-tes')
+  h.muat.mockResolvedValue(SESI_EDIT)
   localStorage.clear()
 })
 
@@ -121,12 +171,22 @@ describe('WorkoutEditorPage — judul & state awal per mode (T2-10)', () => {
     expect(ringkasan().textContent).not.toContain('0 kg')
   })
 
-  it('mode edit: judul "Edit Workout" + state kosong (data menyusul T2-17)', () => {
+  it('mode edit: judul "Edit Workout" + skeleton memuat lalu data server terisi (T2-17)', async () => {
     buka('/workout/abc123/edit')
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Edit Workout' })).toBeTruthy()
-    expect(ringkasan().textContent).toContain('0 exercise')
-    expect(ringkasan().textContent).toContain('N/A')
+    // Sebelum data tiba: pengumuman status memuat (§11.3) dan form
+    // BELUM dirender (tidak pernah tampil kosong).
+    expect(screen.getByText('Memuat workout…')).toBeTruthy()
+    expect(screen.queryByLabelText('Nama workout')).toBeNull()
+    expect(h.muat).toHaveBeenCalledWith('abc123')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Edit Workout' }),
+    ).toBeTruthy()
+    // Data sesi, exercise, dan set terisi benar (acceptance T2-17).
+    expect((screen.getByLabelText('Nama workout') as HTMLInputElement).value).toBe('Push Day')
+    expect(ringkasan().textContent).toContain('2 exercise')
+    expect(ringkasan().textContent).toContain('3 set')
   })
 
   // Nilai default nama & tanggal create ("Workout 5 Des 2026" /
@@ -151,11 +211,24 @@ describe('WorkoutEditorPage — SessionForm terpasang (T2-11)', () => {
     expect(tanggal.value).toBe(isoLokal)
   })
 
-  it('edit: field nama & tanggal kosong sampai data server dimuat (T2-17)', () => {
+  it('edit: field nama, tanggal, catatan & set terisi dari data server (T2-17)', async () => {
     buka('/workout/abc123/edit')
 
-    expect((screen.getByLabelText('Nama workout') as HTMLInputElement).value).toBe('')
-    expect((screen.getByLabelText('Tanggal') as HTMLInputElement).value).toBe('')
+    expect((await screen.findByLabelText('Nama workout') as HTMLInputElement).value).toBe(
+      'Push Day',
+    )
+    expect((screen.getByLabelText('Tanggal') as HTMLInputElement).value).toBe('2026-12-10')
+    // Catatan terisi → disclosure terbuka otomatis (§6.3).
+    expect(
+      (screen.getByRole('textbox', { name: /^Catatan/ }) as HTMLTextAreaElement).value,
+    ).toBe('Catatan lama')
+
+    // Exercise terurut 1. Bench → 2. Push-up; set terurut dari API.
+    const daftar = screen.getByRole('list', { name: 'Exercise dalam sesi' })
+    const teks = daftar.textContent ?? ''
+    expect(teks.indexOf('1. Bench Press')).toBeLessThan(teks.indexOf('2. Push-up'))
+    expect((screen.getAllByLabelText('Reps set 1')[0] as HTMLInputElement).value).toBe('10')
+    expect((screen.getAllByLabelText('Beban (kg) set 1')[0] as HTMLInputElement).value).toBe('60')
   })
 
   it('mengetik nama memperbarui state editor (terhubung ke reducer §8.5)', async () => {
@@ -712,5 +785,110 @@ describe('WorkoutEditorPage — save flow (T2-16, §8.7)', () => {
     expect(screen.getByText('Periksa 1 field yang ditandai.')).toBeTruthy()
     expect(h.simpan).not.toHaveBeenCalled()
     expect(nama().value).toBe('Push Day') // input utuh
+  })
+})
+
+describe('WorkoutEditorPage — mode edit (T2-17, §6.6/§6.11)', () => {
+  const nama = () => screen.getByLabelText('Nama workout') as HTMLInputElement
+  const keyEdit = () => draftKey('user-a', 'abc123')
+  const tungguAutosave = (ms = 650) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  it('baseline = data server: tanpa perubahan → Kembali langsung tanpa O05', async () => {
+    const user = userEvent.setup()
+    buka('/workout/abc123/edit')
+    await screen.findByLabelText('Nama workout')
+
+    await user.click(screen.getByRole('button', { name: 'Kembali' }))
+
+    expect(screen.queryByText('Meninggalkan halaman?')).toBeNull()
+    expect(screen.getByText('Halaman tujuan')).toBeTruthy()
+  })
+
+  it('ubah reps → baru ada perubahan → O05 "Meninggalkan halaman?"', async () => {
+    const user = userEvent.setup()
+    buka('/workout/abc123/edit')
+    const reps = await screen.findAllByLabelText('Reps set 1')
+
+    await user.clear(reps[0] as HTMLInputElement)
+    await user.type(reps[0] as HTMLInputElement, '12')
+
+    await user.click(screen.getByRole('button', { name: 'Kembali' }))
+
+    expect(screen.getByText('Meninggalkan halaman?')).toBeTruthy()
+    expect(nama().value).toBe('Push Day') // data server tetap di form
+  })
+
+  it('simpan edit → RPC membawa id sesi + draft :sessionId dihapus (§8.7)', async () => {
+    const user = userEvent.setup()
+    buka('/workout/abc123/edit')
+    await screen.findByLabelText('Nama workout')
+
+    await user.click(screen.getAllByRole('button', { name: 'Simpan Perubahan' })[0])
+
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(h.simpan).toHaveBeenCalledTimes(1)
+    const payload = h.simpan.mock.calls[0][0] as SessionDraft
+    expect(payload.id).toBe('sesi-edit-1') // id terisi → RPC mengganti child atomik
+    expect(payload.name).toBe('Push Day')
+    expect(payload.exercises).toHaveLength(2)
+    expect(screen.getByText('Detail sesi')).toBeTruthy()
+    // Draft edit (key `:{sessionId}` §8.6) bersih setelah sukses.
+    await tungguAutosave()
+    expect(localStorage.getItem(keyEdit())).toBeNull()
+  })
+
+  it('sesi tidak ada / bukan milik akun → layar Tidak ditemukan + CTA History (§6.11)', async () => {
+    const user = userEvent.setup()
+    h.muat.mockRejectedValue(
+      new AppError('not_found', 'Data tidak ditemukan atau bukan milik Anda.'),
+    )
+    buka('/workout/tidak-ada/edit')
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Workout tidak ditemukan' }),
+    ).toBeTruthy()
+    expect(
+      screen.getByText('Data mungkin sudah dihapus atau bukan milik akun ini.'),
+    ).toBeTruthy()
+    // Tanpa detail teknis/URL (§6.11) dan form tidak ikut dirender.
+    expect(screen.queryByLabelText('Nama workout')).toBeNull()
+    expect(screen.queryByText(/PGRST/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Kembali ke History' }))
+    expect(screen.getByText('Halaman history')).toBeTruthy()
+  })
+
+  it('gagal muat (jaringan) → banner ramah + **Coba lagi** memuat ulang', async () => {
+    const user = userEvent.setup()
+    h.muat.mockRejectedValue(
+      new AppError('network', 'Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    )
+    buka('/workout/abc123/edit')
+
+    expect(
+      await screen.findByText('Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    ).toBeTruthy()
+    expect(h.muat).toHaveBeenCalledTimes(1)
+    expect(screen.queryByLabelText('Nama workout')).toBeNull()
+
+    h.muat.mockResolvedValue(SESI_EDIT)
+    await user.click(screen.getByRole('button', { name: 'Coba lagi' }))
+
+    expect(await screen.findByLabelText('Nama workout')).toBeTruthy()
+    expect(h.muat).toHaveBeenCalledTimes(2)
+  })
+
+  it('draft edit ≠ baseline data server → banner §6.5 pada key `:{sessionId}`', async () => {
+    localStorage.setItem(keyEdit(), JSON.stringify({ ...DRAFT_EDIT, name: 'Draft Edit' }))
+    const user = userEvent.setup()
+    buka('/workout/abc123/edit')
+
+    // Banner muncul SETELAH baseline terisi (bukan dari state kosong).
+    expect(await screen.findByText('Draft ditemukan.')).toBeTruthy()
+    expect(nama().value).toBe('Push Day') // menunggu keputusan, form belum diubah
+
+    await user.click(screen.getByRole('button', { name: 'Lanjutkan' }))
+    expect(screen.queryByText('Draft ditemukan.')).toBeNull()
+    expect(nama().value).toBe('Draft Edit')
   })
 })

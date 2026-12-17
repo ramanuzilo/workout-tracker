@@ -10,7 +10,11 @@
 // Cakupan T2-10/T2-11/T2-12/T2-13:
 // - `useReducer` editor dengan action §8.5 (editor-reducer.ts).
 // - Mode create: nama default + tanggal hari ini (§7.4/D7);
-//   mode edit: state kosong sampai T2-17 memuat data (`init`).
+//   mode edit (T2-17): data dimuat `getWorkoutSession(id)` (§6.6,
+//   sort client) → `dispatch('init')` + baseline = data server;
+//   selama memuat → skeleton (§11.3), sesi hilang/bukan milik
+//   akun → layar **Workout tidak ditemukan** + CTA History (§6.11),
+//   error lain → banner **Coba lagi** (retry muat).
 // - Tombol **Tambah Exercise** membuka `ExercisePicker` (O01,
 //   T2-02); pilih → `addExercise` (1 set kosong) + toast
 //   **"X ditambahkan."** (§6.4 "Interaksi tambah") + **fokus ke
@@ -61,6 +65,7 @@ import { useToast } from '@/components/ui/Toast'
 import { Banner } from '@/components/ui/Banner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Button, IconButton } from '@/components/ui/Button'
+import { SkeletonList, SkeletonText } from '@/components/ui/Skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { formatNumberID } from '@/lib/calculations'
@@ -73,7 +78,7 @@ import {
   muatDraft,
   simpanDraft,
 } from '@/lib/draft-storage'
-import { saveWorkoutSession } from './api'
+import { getWorkoutSession, saveWorkoutSession } from './api'
 import type { Exercise, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
@@ -84,6 +89,7 @@ import {
   ringkasanDraft,
   setSalinanTerakhir,
   sisipkanSet,
+  turunkanUrut,
   type EditorMode,
 } from './editor-reducer'
 
@@ -116,6 +122,58 @@ const IKON_KEMBALI = (
     <path d="M19 12H5M12 19l-7-7 7-7" />
   </svg>
 )
+
+/**
+ * Layar **Tidak ditemukan** untuk editor (UI_UX_SPEC §6.11,
+ * §422 "Link ke sesi yang tidak ada atau bukan milik pengguna"):
+ * ikon + judul + alasan singkat TANPA detail teknis/URL, CTA
+ * **Kembali ke History**. `NotFoundPage` (route `*`) tidak dipakai
+ * langsung — copy ("Halaman tidak ditemukan") dan CTA ("Ke
+ * Dashboard") berbeda dari kontrak sesi.
+ */
+function LayarTidakDitemukan({ onHistory }: { onHistory: () => void }) {
+  return (
+    <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
+      <span
+        aria-hidden="true"
+        className="flex h-16 w-16 items-center justify-center rounded-card border border-line bg-surface"
+      >
+        <svg
+          className="h-7 w-7 text-ink-muted"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-4.3-4.3" />
+        </svg>
+      </span>
+      <h2 className="mt-4 text-xl font-bold text-ink">Workout tidak ditemukan</h2>
+      <p className="mt-1 max-w-xs text-sm text-ink-muted">
+        Data mungkin sudah dihapus atau bukan milik akun ini.
+      </p>
+      <Button
+        variant="primary"
+        size="lg"
+        className="mt-5 w-full max-w-xs"
+        onClick={onHistory}
+      >
+        Kembali ke History
+      </Button>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------
+// Status muat data edit (T2-17, §6.6):
+// - `memuat`         → skeleton (§11.3)
+// - `siap`           → form editor normal
+// - `tidakDitemukan` → layar §6.11 (CTA History)
+// - `gagal`          → banner error + **Coba lagi** (muat ulang)
+// ------------------------------------------------------------
+type StatusMuat = 'memuat' | 'siap' | 'tidakDitemukan' | 'gagal'
 
 // ------------------------------------------------------------
 // Target fokus saat submit gagal validasi (T2-16, §8.7#2 —
@@ -176,6 +234,17 @@ export function WorkoutEditorPage() {
   const [fokusSet, setFokusSet] = useState<number | null>(null)
   const toast = useToast()
 
+  // --- Status muat data edit (T2-17, §6.6) ---
+  // Mode create langsung `siap` (tanpa query); mode edit melewati
+  // `memuat` → `siap` / `tidakDitemukan` (§6.11) / `gagal` (retry).
+  const [statusMuat, setStatusMuat] = useState<StatusMuat>(
+    mode === 'create' ? 'siap' : 'memuat',
+  )
+  /** Error muat selain tidak-ditampilkan (banner + **Coba lagi**). */
+  const [errorMuat, setErrorMuat] = useState<AppError | null>(null)
+  /** Recovery draft (§8.6) hanya jalan setelah baseline terisi. */
+  const [recoverySelesai, setRecoverySelesai] = useState(mode === 'create')
+
   // --- Draft recovery (T2-14, §8.6) ---
   const { session } = useAuth()
   const userId = session?.user.id ?? null
@@ -183,40 +252,90 @@ export function WorkoutEditorPage() {
   // (edit) — §8.6. Route editor di-key per mode, jadi `id` stabil
   // selama mount.
   const sesiId: string = mode === 'create' ? 'new' : (id ?? 'new')
-  // Baseline = state awal reducer ("data server" untuk mode create;
-  // mode edit diisi T2-17) → draft yang identik baseline bukan
-  // perubahan nyata (§8.6: pulihkan hanya bila berbeda).
-  const baseline = useRef(draftAwal(mode)).current
+  // Baseline = "data server": mode create = state awal reducer; mode
+  // edit = hasil `getWorkoutSession` (T2-17, §6.6). Draft yang
+  // identik baseline bukan perubahan nyata (§8.6: pulihkan hanya
+  // bila berbeda; O05 juga memakai pembanding ini, §8.9).
+  const [baseline, setBaseline] = useState<SessionDraft>(() => draftAwal(mode))
   /** Draft valid yang sedang ditawarkan lewat banner (§6.5). */
   const [draftDitemukan, setDraftDitemukan] = useState<SessionDraft | null>(null)
   /** Dialog **O04 — Buang draft** (§6.5: Buang → O04 → hapus). */
   const [buangDraftTerbuka, setBuangDraftTerbuka] = useState(false)
 
+  // --- Muat data edit (T2-17, §6.6) ---
+  // `epochMuat` naik untuk memuat ulang setelah gagal (**Coba lagi**).
+  const [epochMuat, setEpochMuat] = useState(0)
+  useEffect(() => {
+    if (mode === 'create' || !id) return undefined
+    let batal = false
+    getWorkoutSession(id)
+      .then((sesi) => {
+        if (batal) return
+        // Normalisasi (§8.5 `turunkanUrut`) SEBELUM jadi baseline:
+        // DB menyimpan `exercise_order` 1-based (constraint > 0,
+        // §5.3) sedangkan state editor 0-based. Tanpa ini, draft
+        // hasil `init` dianggap berbeda dari baseline walau pengguna
+        // belum mengubah apa pun (O05 + draft palsu).
+        const draftMuat = turunkanUrut({
+          id: sesi.id,
+          name: sesi.name,
+          workoutDate: sesi.workoutDate,
+          notes: sesi.notes ?? '',
+          exercises: sesi.exercises,
+        })
+        // Baseline dulu, baru `init` — render berikutnya sudah
+        // membandingkan draft dengan data server (bukan state kosong).
+        setBaseline(draftMuat)
+        dispatch({ type: 'init', draft: draftMuat })
+        setStatusMuat('siap')
+      })
+      .catch((err: unknown) => {
+        if (batal) return
+        const e = err instanceof AppError ? err : mapSupabaseError(err)
+        if (e.code === 'not_found') {
+          // Tidak ada / RLS menyembunyikan sesi orang lain (§6.11).
+          setStatusMuat('tidakDitemukan')
+        } else {
+          setErrorMuat(e)
+          setStatusMuat('gagal')
+        }
+      })
+    return () => {
+      batal = true
+    }
+  }, [id, mode, epochMuat])
+
   // Mount: bersihkan draft user lain (perangkat bersama — §8.6:
   // "draft milik user lain diabaikan dan dihapus", acceptance
   // T2-14), lalu muat draft sendiri. Key sudah menyertakan userId,
   // jadi draft user lain tidak pernah dipulihkan.
+  // Mode edit menunggu `statusMuat === 'siap'` (T2-17): draft lama
+  // baru bisa dinilai setelah baseline = data server terisi, dan
+  // `recoverySelesai` menahan autosave agar draft tersimpan tidak
+  // terhapus sebelum banner §6.5 sempat ditawarkan.
   useEffect(() => {
     if (!userId) return
     hapusDraftUserLain(userId)
+    if (statusMuat !== 'siap') return
 
     const tersimpan = muatDraft(userId, sesiId)
-    if (!tersimpan) return
-    if (JSON.stringify(tersimpan) === JSON.stringify(baseline)) {
+    if (tersimpan && JSON.stringify(tersimpan) !== JSON.stringify(baseline)) {
+      setDraftDitemukan(tersimpan)
+    } else if (tersimpan) {
       // Identik baseline → bukan perubahan; buang agar tidak
       // menawarkan banner yang tidak berguna.
       hapusDraft(userId, sesiId)
-      return
     }
-    setDraftDitemukan(tersimpan)
-    // `baseline` di-ref (dihitung sekali per mount) → tidak ikut deps.
-  }, [userId, sesiId])
+    setRecoverySelesai(true)
+    // `baseline` & `statusMuat` berubah saat data edit selesai dimuat.
+  }, [userId, sesiId, statusMuat, baseline])
 
   // Autosave debounce 500 ms per perubahan reducer (§8.6). Skip
   // selama banner draft ditawarkan: jangan menimpa/menghapus draft
-  // yang sedang menunggu keputusan Lanjutkan/Buang.
+  // yang sedang menunggu keputusan Lanjutkan/Buang — dan selama
+  // recovery belum selesai (data edit belum jadi baseline).
   useEffect(() => {
-    if (!userId || draftDitemukan) return undefined
+    if (!userId || draftDitemukan || !recoverySelesai) return undefined
     const timer = window.setTimeout(() => {
       if (JSON.stringify(draft) === JSON.stringify(baseline)) {
         hapusDraft(userId, sesiId) // kembali persis ke baseline → tak ada perubahan
@@ -225,7 +344,7 @@ export function WorkoutEditorPage() {
       }
     }, DRAFT_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [draft, userId, sesiId, draftDitemukan, baseline])
+  }, [draft, userId, sesiId, draftDitemukan, recoverySelesai, baseline])
 
   // --- Save flow (T2-16, §8.7) ---
   /** Menyimpan → tombol `loading` + cegah double-submit (§8.7#7). */
@@ -452,6 +571,54 @@ export function WorkoutEditorPage() {
       menyimpanRef.current = false
       setMenyimpan(false)
     }
+  }
+
+  // --- Layar di luar form (T2-17) ---
+  // Diletakkan SETELAH seluruh hook dipanggil (aturan hooks): tanpa
+  // SessionForm/sticky bar selama memuat, tidak ditemukan, atau
+  // gagal muat — form tidak pernah dirender berisi data kosong.
+  if (statusMuat !== 'siap') {
+    return (
+      <div className="min-h-screen bg-bg pt-[calc(env(safe-area-inset-top)+1rem)]">
+        <div className="mx-auto w-full max-w-5xl px-4">
+          <header className="mb-4 flex items-center gap-1">
+            <IconButton
+              label="Kembali"
+              icon={IKON_KEMBALI}
+              onClick={keBelakang}
+              className="-ml-2 text-ink"
+            />
+            <h1 className="text-xl font-bold text-ink">{judul}</h1>
+          </header>
+
+          {/* Memuat (§11.3): skeleton bentuk akhir + pengumuman
+              status — tanpa spinner full-page. */}
+          {statusMuat === 'memuat' && (
+            <div role="status" className="space-y-6">
+              <span className="sr-only">Memuat workout…</span>
+              <SkeletonText loading lines={2} />
+              <SkeletonList loading count={3} />
+            </div>
+          )}
+
+          {/* Sesi tidak ada / bukan milik akun (§6.11, §422):
+              ikon + judul + alasan singkat, TANPA detail teknis. */}
+          {statusMuat === 'tidakDitemukan' && (
+            <LayarTidakDitemukan onHistory={() => navigate('/history')} />
+          )}
+
+          {/* Gagal muat selain tidak-ditampilkan (jaringan, dll.):
+              pesan ramah §6.7 + muat ulang. */}
+          {statusMuat === 'gagal' && errorMuat && (
+            <Banner
+              action={{ label: 'Coba lagi', onClick: () => setEpochMuat((n) => n + 1) }}
+            >
+              {errorMuat.userMessage}
+            </Banner>
+          )}
+        </div>
+      </div>
+    )
   }
 
   return (

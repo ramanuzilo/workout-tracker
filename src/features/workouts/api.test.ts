@@ -1,11 +1,11 @@
 // ============================================================
-// EVOLTRA — uji Workout API (TECH_SPEC.md §6.4, §6.7, backlog
-// T2-16)
+// EVOLTRA — uji Workout API (TECH_SPEC.md §6.4, §6.6, §6.7,
+// backlog T2-16, T2-17)
 //
-// Mock client Supabase: tes memeriksa kontrak PANGGILAN RPC
-// (nama fungsi, bentuk payload §6.4) dan pemetaan error — bukan
-// jaringan. Perilaku DB (RLS, transaksi) diverifikasi terpisah
-// lewat `npm run test:security`.
+// Mock client Supabase: tes memeriksa kontrak PANGGILAN (select
+// §6.6 / RPC §6.4, bentuk payload, pemetaan error) — bukan jaringan.
+// Perilaku DB (RLS, transaksi) diverifikasi terpisah lewat
+// `npm run test:security`.
 // ============================================================
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,13 +14,28 @@ import type { SessionDraft } from '@/types/domain'
 
 const h = vi.hoisted(() => ({
   rpc: vi.fn(),
+  from: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: { rpc: h.rpc },
+  supabase: { rpc: h.rpc, from: h.from },
 }))
 
-import { kePayload, saveWorkoutSession } from './api'
+import { getWorkoutSession, kePayload, saveWorkoutSession } from './api'
+
+/** Chain `from().select().eq().single()` untuk query getWorkoutSession. */
+function builderSelect(hasil: unknown) {
+  const b = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    single: vi.fn(),
+  }
+  b.select.mockReturnThis()
+  b.eq.mockReturnThis()
+  b.single.mockResolvedValue(hasil)
+  h.from.mockReturnValue(b)
+  return b
+}
 
 const DRAFT: SessionDraft = {
   name: 'Push Day',
@@ -131,5 +146,141 @@ describe('saveWorkoutSession — §8.7', () => {
 
     expect(error).toBeInstanceOf(AppError)
     expect((error as AppError).userMessage).not.toContain('rpc putus')
+  })
+})
+
+// ------------------------------------------------------------
+// T2-17 — getWorkoutSession (§6.6)
+// ------------------------------------------------------------
+
+/** Baris nested §6.6 — sengaja TIDAK terurut (sort client di API);
+ *  `exercise_order` 1-based seperti constraint DB (§5.3). */
+const BARIS = {
+  id: 'sesi-1',
+  name: 'Push Day',
+  workout_date: '2026-12-10',
+  notes: null,
+  workout_exercises: [
+    {
+      id: 'we-1',
+      exercise_order: 2,
+      exercises: {
+        id: 'ex-pushup',
+        name: 'Push-up',
+        category: 'calisthenics',
+        tracking_type: 'bodyweight',
+        is_custom: false,
+      },
+      workout_sets: [{ id: 's-4', set_number: 4, reps: 15, weight: 0 }],
+    },
+    {
+      id: 'we-0',
+      exercise_order: 1,
+      exercises: {
+        id: 'ex-bench',
+        name: 'Bench Press',
+        category: 'weight_training',
+        tracking_type: 'weighted',
+        is_custom: false,
+      },
+      workout_sets: [
+        { id: 's-3', set_number: 3, reps: 8, weight: 62.5 },
+        { id: 's-1', set_number: 1, reps: 10, weight: 60 },
+        { id: 's-2', set_number: 2, reps: 5, weight: 70 },
+      ],
+    },
+  ],
+}
+
+describe('getWorkoutSession — §6.6', () => {
+  it('select nested dua level + filter id + sort CLIENT exercise & set', async () => {
+    const b = builderSelect({ data: BARIS, error: null })
+
+    const hasil = await getWorkoutSession('sesi-1')
+
+    expect(h.from).toHaveBeenCalledWith('workout_sessions')
+    const select = b.select.mock.calls[0][0] as string
+    expect(select).toContain('workout_exercises')
+    expect(select).toContain('exercises (id, name, category, tracking_type, is_custom)')
+    expect(select).toContain('workout_sets (id, set_number, reps, weight)')
+    expect(b.eq).toHaveBeenCalledWith('id', 'sesi-1')
+    expect(b.single).toHaveBeenCalledTimes(1)
+
+    // Urut di CLIENT (acceptance T2-17): exercise_order → set_number.
+    expect(hasil.exercises.map((e) => e.order)).toEqual([1, 2])
+    expect(hasil.exercises.map((e) => e.exerciseId)).toEqual(['ex-bench', 'ex-pushup'])
+    expect(hasil.exercises[0].sets.map((s) => s.setNumber)).toEqual([1, 2, 3])
+    expect(hasil.exercises[0].sets.map((s) => s.id)).toEqual(['s-1', 's-2', 's-3'])
+
+    // Mapping camelCase (§6.2) + notes null → '' (SessionDraft).
+    expect(hasil.id).toBe('sesi-1')
+    expect(hasil.workoutDate).toBe('2026-12-10')
+    expect(hasil.notes).toBe('')
+    expect(hasil.exercises[0].exercise).toEqual({
+      id: 'ex-bench',
+      name: 'Bench Press',
+      category: 'weight_training',
+      trackingType: 'weighted',
+      isCustom: false,
+    })
+    expect(hasil.exercises[0].sets[0]).toEqual({
+      id: 's-1',
+      setNumber: 1,
+      reps: 10,
+      weight: 60,
+    })
+  })
+
+  it('relasi kosong (exercise/sets null) → aman, tanpa crash', async () => {
+    builderSelect({
+      data: {
+        ...BARIS,
+        workout_exercises: [
+          { id: 'we-x', exercise_order: 1, exercises: null, workout_sets: null },
+        ],
+      },
+      error: null,
+    })
+
+    const hasil = await getWorkoutSession('sesi-1')
+
+    expect(hasil.exercises).toHaveLength(1)
+    expect(hasil.exercises[0].exerciseId).toBe('')
+    expect(hasil.exercises[0].exercise).toBeUndefined()
+    expect(hasil.exercises[0].sets).toEqual([])
+  })
+
+  it('tidak ada baris / RLS menyembunyikan (PGRST116) → not_found, tanpa pesan mentah', async () => {
+    builderSelect({
+      data: null,
+      error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' },
+    })
+
+    const error = await getWorkoutSession('sesi-orang-lain').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).code).toBe('not_found')
+    expect((error as AppError).userMessage).not.toContain('PGRST116')
+    expect((error as AppError).userMessage).not.toContain('JSON object')
+  })
+
+  it('data & error sama-sama null → not_found defensif', async () => {
+    builderSelect({ data: null, error: null })
+
+    await expect(getWorkoutSession('sesi-1')).rejects.toMatchObject({
+      name: 'AppError',
+      code: 'not_found',
+    })
+  })
+
+  it('jaringan gagal → AppError network yang ramah', async () => {
+    const b = builderSelect(null)
+    b.single.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    const error = await getWorkoutSession('sesi-1').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).code).toBe('network')
+    expect((error as AppError).userMessage).not.toContain('Failed to fetch')
   })
 })

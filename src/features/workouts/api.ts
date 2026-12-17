@@ -21,7 +21,13 @@
 
 import { AppError, mapSupabaseError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
-import type { SessionDraft } from '@/types/domain'
+import type {
+  ExerciseCategory,
+  SessionDraft,
+  TrackingType,
+  WorkoutExercise,
+  WorkoutSession,
+} from '@/types/domain'
 
 /** Client app (§6.1) — default semua fungsi API. */
 type Klien = typeof supabase
@@ -49,6 +55,115 @@ export function kePayload(draft: SessionDraft): SavePayload {
       exercise_id: entry.exerciseId,
       sets: entry.sets.map((set) => ({ reps: set.reps, weight: set.weight })),
     })),
+  }
+}
+
+// ============================================================
+// T2-17 — getWorkoutSession (TECH_SPEC.md §6.6)
+// ============================================================
+
+/** Bentuk baris nested `workout_sets` pada select §6.6. */
+interface BarisSet {
+  id: string
+  set_number: number
+  reps: number | null
+  weight: number | null
+}
+
+/** Bentuk baris nested `workout_exercises` pada select §6.6. */
+interface BarisExercise {
+  id: string
+  exercise_order: number
+  exercises: {
+    id: string
+    name: string
+    category: ExerciseCategory
+    tracking_type: TrackingType
+    is_custom: boolean
+  } | null
+  workout_sets: BarisSet[] | null
+}
+
+/** Bentuk baris `workout_sessions` pada select §6.6. */
+interface BarisSession {
+  id: string
+  name: string
+  workout_date: string
+  notes: string | null
+  workout_exercises: BarisExercise[] | null
+}
+
+/**
+ * Muat satu session lengkap (T2-17, §6.6).
+ *
+ * - Select nested dua level persis §6.6; `created_at` tidak dipakai
+ *   oleh domain sehingga tidak dimapping.
+ * - Urutan `workout_exercises` & `workout_sets` di-sort di **client**
+ *   (`exercise_order`, `set_number`) — nested ordering PostgREST tidak
+ *   deterministik untuk dua level (§6.6).
+ * - `id`, `exercise_order`, `set_number` dipakai sebagai sumber urut
+ *   dan ID asli (bukan posisi array).
+ * - Tidak ada baris (termasuk sesi milik user lain yang disembunyikan
+ *   RLS) → `single()` melempar `PGRST116` → `AppError('not_found')`.
+ *   Pesan mentah Supabase tidak pernah diteruskan (§6.7).
+ */
+export async function getWorkoutSession(
+  id: string,
+  klien: Klien = supabase,
+): Promise<WorkoutSession> {
+  let res: { data: BarisSession | null; error: unknown }
+  try {
+    res = await klien
+      .from('workout_sessions')
+      .select(
+        `id, name, workout_date, notes,
+        workout_exercises (
+          id, exercise_order,
+          exercises (id, name, category, tracking_type, is_custom),
+          workout_sets (id, set_number, reps, weight)
+        )`,
+      )
+      .eq('id', id)
+      .single()
+  } catch (err) {
+    throw mapSupabaseError(err)
+  }
+  if (res.error) throw mapSupabaseError(res.error)
+
+  const data = res.data
+  if (!data) throw new AppError('not_found', 'Data tidak ditemukan.')
+
+  const exercises: WorkoutExercise[] = [...(data.workout_exercises ?? [])]
+    .sort((a, b) => a.exercise_order - b.exercise_order)
+    .map((we) => ({
+      id: we.id,
+      exerciseId: we.exercises?.id ?? '',
+      order: we.exercise_order,
+      exercise: we.exercises
+        ? {
+            id: we.exercises.id,
+            name: we.exercises.name,
+            category: we.exercises.category,
+            trackingType: we.exercises.tracking_type,
+            isCustom: we.exercises.is_custom,
+          }
+        : undefined,
+      sets: [...(we.workout_sets ?? [])]
+        .sort((a, b) => a.set_number - b.set_number)
+        .map((s) => ({
+          id: s.id,
+          setNumber: s.set_number,
+          reps: s.reps ?? 0,
+          weight: s.weight ?? 0,
+        })),
+    }))
+
+  return {
+    id: data.id,
+    name: data.name,
+    workoutDate: data.workout_date,
+    notes: data.notes ?? '',
+    exercises,
   }
 }
 

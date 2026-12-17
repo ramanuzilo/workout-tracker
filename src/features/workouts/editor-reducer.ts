@@ -47,8 +47,14 @@ const SET_KOSONG: WorkoutSet = { setNumber: 1, reps: 0, weight: 0 }
  * Turunkan `order`/`setNumber` dari posisi array — angka ini
  * SELALU hasil turunan, bukan input pengguna (§8.5: "bukan
  * sumber kebenaran di state"). Dipanggil setiap aksi struktural.
+ *
+ * Diekspor untuk T2-17: data muat edit dinormalisasi SEBELUM jadi
+ * `baseline`, karena DB menyimpan `exercise_order` 1-based (constraint
+ * `> 0`, §5.3) sedangkan state editor 0-based — tanpa ini draft hasil
+ * `init` dianggap "berbeda" dari baseline padahal pengguna belum
+ * mengubah apa pun.
  */
-function turunkanUrut(draft: SessionDraft): SessionDraft {
+export function turunkanUrut(draft: SessionDraft): SessionDraft {
   return {
     ...draft,
     exercises: draft.exercises.map((entry, indeks) => ({
