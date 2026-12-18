@@ -51,6 +51,7 @@ function Harness({
   onTambahSet,
   onHapusSet,
   onSalinSetTerakhir,
+  onSalinSebelumnya = vi.fn(),
 }: {
   entry: WorkoutExercise
   fokusSet?: boolean
@@ -58,6 +59,7 @@ function Harness({
   onTambahSet: () => void
   onHapusSet: (i: number) => void
   onSalinSetTerakhir: () => void
+  onSalinSebelumnya?: () => void
 }) {
   const [sets, setSets] = useState(entry.sets)
   return (
@@ -72,6 +74,7 @@ function Harness({
       onTambahSet={onTambahSet}
       onHapusSet={onHapusSet}
       onSalinSetTerakhir={onSalinSetTerakhir}
+      onSalinSebelumnya={onSalinSebelumnya}
     />
   )
 }
@@ -82,6 +85,7 @@ function renderBlok(entry: WorkoutExercise, props: { fokusSet?: boolean } = {}) 
   const onTambahSet = vi.fn()
   const onHapusSet = vi.fn()
   const onSalinSetTerakhir = vi.fn()
+  const onSalinSebelumnya = vi.fn()
   render(
     <Harness
       entry={entry}
@@ -89,10 +93,11 @@ function renderBlok(entry: WorkoutExercise, props: { fokusSet?: boolean } = {}) 
       onTambahSet={onTambahSet}
       onHapusSet={onHapusSet}
       onSalinSetTerakhir={onSalinSetTerakhir}
+      onSalinSebelumnya={onSalinSebelumnya}
       {...props}
     />,
   )
-  return { onChangeSet, onTambahSet, onHapusSet, onSalinSetTerakhir }
+  return { onChangeSet, onTambahSet, onHapusSet, onSalinSetTerakhir, onSalinSebelumnya }
 }
 
 const semuaReps = () => screen.getAllByLabelText('Reps set 1')
@@ -354,6 +359,17 @@ describe('ExerciseBlock — aksi set (T2-13, §6.3 "Set row — aturan interaksi
     fireEvent.click(tombol[0])
     expect(onSalinSetTerakhir).toHaveBeenCalledTimes(1)
   })
+
+  it('"Salin dari sesi sebelumnya" selalu tampil → onSalinSebelumnya (O02, T2-20)', () => {
+    // Berbeda dengan "Salin set terakhir": tombol O02 ADA walau semua
+    // set kosong — modal yang menjelaskan bila tak ada riwayat (§6.5).
+    const { onSalinSebelumnya } = renderBlok(buatEntry('weighted', [buatSet(1, 0, 0)]))
+
+    const tombol = screen.getAllByRole('button', { name: 'Salin dari sesi sebelumnya' })
+    expect(tombol).toHaveLength(1) // baris aksi di luar kedua varian render (D4)
+    fireEvent.click(tombol[0])
+    expect(onSalinSebelumnya).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('ExerciseBlock — aksesibilitas (§9.3)', () => {
@@ -367,6 +383,7 @@ describe('ExerciseBlock — aksesibilitas (§9.3)', () => {
           onTambahSet={vi.fn()}
           onHapusSet={vi.fn()}
           onSalinSetTerakhir={vi.fn()}
+          onSalinSebelumnya={vi.fn()}
         />
       </ul>,
     )

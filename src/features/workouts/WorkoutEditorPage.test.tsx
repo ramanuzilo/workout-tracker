@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/Toast'
 import { AppError } from '@/lib/errors'
 import type { AsyncState } from '@/hooks/useAsync'
-import type { Exercise, SessionDraft, WorkoutSession } from '@/types/domain'
+import type { Exercise, PreviousSet, SessionDraft, WorkoutSession } from '@/types/domain'
 import { draftKey } from '@/lib/draft-storage'
 
 const h = vi.hoisted(() => ({
@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
   simpan: vi.fn(),
   /** `getWorkoutSession` (T2-17, §6.6) — diatur per test. */
   muat: vi.fn(),
+  /** `getPreviousSets` (T2-20, §6.5) — diatur per test. */
+  riwayat: vi.fn(),
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
@@ -40,6 +42,7 @@ vi.mock('@/hooks/useExercises', () => ({
 vi.mock('./api', () => ({
   saveWorkoutSession: h.simpan,
   getWorkoutSession: h.muat,
+  getPreviousSets: h.riwayat,
 }))
 
 vi.mock('@/hooks/useAuth', () => ({
@@ -71,6 +74,12 @@ const PUSHUP: Exercise = {
   trackingType: 'bodyweight',
   isCustom: false,
 }
+
+/** Hasil RPC `get_previous_sets` (T2-20, §6.5) — 2 set sesi lalu. */
+const RIWAYAT: PreviousSet[] = [
+  { sessionId: 's-9', workoutDate: '2026-12-05', setNumber: 1, reps: 10, weight: 60 },
+  { sessionId: 's-9', workoutDate: '2026-12-05', setNumber: 2, reps: 8, weight: 62.5 },
+]
 
 const data = (daftar: Exercise[]): AsyncState<Exercise[]> => ({
   data: daftar,
@@ -152,6 +161,7 @@ beforeEach(() => {
   h.sesi = { user: { id: 'user-a' } }
   h.simpan.mockResolvedValue('uuid-tes')
   h.muat.mockResolvedValue(SESI_EDIT)
+  h.riwayat.mockResolvedValue(RIWAYAT)
   localStorage.clear()
 })
 
@@ -890,5 +900,96 @@ describe('WorkoutEditorPage — mode edit (T2-17, §6.6/§6.11)', () => {
     await user.click(screen.getByRole('button', { name: 'Lanjutkan' }))
     expect(screen.queryByText('Draft ditemukan.')).toBeNull()
     expect(nama().value).toBe('Draft Edit')
+  })
+})
+
+describe('WorkoutEditorPage — copy previous O02 (T2-20, §6.5)', () => {
+  /** Tambah "Bench Press" (weighted) lewat picker. */
+  const tambahBench = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  const repsSet = (n: number) => screen.getAllByLabelText(`Reps set ${n}`)[0] as HTMLInputElement
+  const bebanSet = (n: number) =>
+    screen.getAllByLabelText(`Beban (kg) set ${n}`)[0] as HTMLInputElement
+
+  const bukaModalSalin = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Salin dari sesi sebelumnya' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('alur penuh: preview → Salin 2 set → mengganti + toast → peringatan D9 → edit hasil', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    // Buka O02 → preview tanggal + seluruh set sesi terakhir (§6.5).
+    const dialog = await bukaModalSalin(user)
+    expect(within(dialog).getByText('Terakhir: 5 Des 2026')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Salin 2 set' })).toBeTruthy()
+    // Set aktif masih KOSONG → tanpa peringatan D9.
+    expect(within(dialog).queryByText('Set saat ini akan diganti.')).toBeNull()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Salin 2 set' }))
+
+    // Sukses: modal tutup + toast §6.5 + seluruh set DIGANTI (D9).
+    expect(await screen.findByText('2 set disalin dari 5 Des 2026.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(repsSet(1).value).toBe('10')
+    expect(bebanSet(1).value).toBe('60')
+    expect(screen.getAllByLabelText('Reps set 2')).toHaveLength(2) // 2 set, dua varian D4
+    expect(bebanSet(2).value).toBe('62.5')
+
+    // Edit hasil salinan — tidak ada yang terkunci (§6.5).
+    await user.clear(repsSet(1))
+    await user.type(repsSet(1), '12')
+    expect(repsSet(1).value).toBe('12')
+
+    // Buka lagi: set sudah berisi → peringatan D9 tampil.
+    const dialog2 = await bukaModalSalin(user)
+    expect(await within(dialog2).findByText('Set saat ini akan diganti.')).toBeTruthy()
+    await user.click(within(dialog2).getByRole('button', { name: 'Batal' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(h.riwayat).toHaveBeenCalledWith('e-bench')
+  })
+
+  it('tanpa riwayat → "Belum ada riwayat…" + Tutup; data tidak berubah', async () => {
+    h.riwayat.mockResolvedValue([])
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    const dialog = await bukaModalSalin(user)
+    expect(within(dialog).getByText('Belum ada riwayat untuk exercise ini')).toBeTruthy()
+    expect(
+      within(dialog).getByText('Catat set pertama Anda secara manual.'),
+    ).toBeTruthy()
+
+    const tombolTutup = within(dialog).getAllByRole('button', { name: 'Tutup' })
+    await user.click(tombolTutup[tombolTutup.length - 1])
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // Tidak ada salin — set tetap 1 baris kosong.
+    expect(repsSet(1).value).toBe('')
+    expect(screen.queryByText('1 set disalin')).toBeNull()
+  })
+
+  it('error memuat → "Riwayat gagal dimuat." + Coba lagi; EDITOR tetap terbuka', async () => {
+    h.riwayat
+      .mockRejectedValueOnce(new AppError('network', 'Koneksi bermasalah.'))
+      .mockResolvedValue(RIWAYAT)
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    const dialog = await bukaModalSalin(user)
+    expect(await within(dialog).findByText('Riwayat gagal dimuat.')).toBeTruthy()
+    // Tidak menutup editor/form (acceptance T2-20).
+    expect(screen.getByLabelText('Nama workout')).toBeTruthy()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Coba lagi' }))
+    expect(await within(dialog).findByText('Terakhir: 5 Des 2026')).toBeTruthy()
   })
 })

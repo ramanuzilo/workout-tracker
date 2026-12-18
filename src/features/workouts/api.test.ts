@@ -21,7 +21,13 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { rpc: h.rpc, from: h.from },
 }))
 
-import { deleteWorkoutSession, getWorkoutSession, kePayload, saveWorkoutSession } from './api'
+import {
+  deleteWorkoutSession,
+  getPreviousSets,
+  getWorkoutSession,
+  kePayload,
+  saveWorkoutSession,
+} from './api'
 
 /** Chain `from().select().eq().single()` untuk query getWorkoutSession. */
 function builderSelect(hasil: unknown) {
@@ -328,6 +334,67 @@ describe('deleteWorkoutSession — §6.3 (T2-19)', () => {
     b.eq.mockRejectedValue(new TypeError('Failed to fetch'))
 
     const error = await deleteWorkoutSession('sesi-1').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).code).toBe('network')
+    expect((error as AppError).userMessage).not.toContain('Failed to fetch')
+  })
+})
+
+// ------------------------------------------------------------
+// T2-20 — getPreviousSets (§6.3, §6.5 RPC get_previous_sets)
+// ------------------------------------------------------------
+
+describe('getPreviousSets — §6.5 (T2-20)', () => {
+  beforeEach(() => {
+    h.rpc.mockReset()
+  })
+
+  it('kontrak: RPC get_previous_sets(p_exercise_id) → PreviousSet[] camelCase', async () => {
+    h.rpc.mockResolvedValue({
+      data: [
+        { session_id: 's-9', workout_date: '2026-12-05', set_number: 1, reps: 10, weight: 60 },
+        { session_id: 's-9', workout_date: '2026-12-05', set_number: 2, reps: 8, weight: 62.5 },
+      ],
+      error: null,
+    })
+
+    const hasil = await getPreviousSets('e-bench')
+
+    expect(h.rpc).toHaveBeenCalledTimes(1)
+    expect(h.rpc).toHaveBeenCalledWith('get_previous_sets', { p_exercise_id: 'e-bench' })
+    // Mapping toPreviousSet (domain) — urutan server (set_number) dipertahankan.
+    expect(hasil).toEqual([
+      { sessionId: 's-9', workoutDate: '2026-12-05', setNumber: 1, reps: 10, weight: 60 },
+      { sessionId: 's-9', workoutDate: '2026-12-05', setNumber: 2, reps: 8, weight: 62.5 },
+    ])
+  })
+
+  it('tanpa riwayat (data kosong/null) → [] — empty state, bukan error', async () => {
+    h.rpc.mockResolvedValue({ data: [], error: null })
+    await expect(getPreviousSets('e-baru')).resolves.toEqual([])
+
+    h.rpc.mockResolvedValue({ data: null, error: null })
+    await expect(getPreviousSets('e-baru')).resolves.toEqual([])
+  })
+
+  it('error server → AppError terpetakan, tanpa pesan mentah', async () => {
+    h.rpc.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'permission denied for function get_previous_sets' },
+    })
+
+    const error = await getPreviousSets('e-bench').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).code).toBe('forbidden')
+    expect((error as AppError).userMessage).not.toContain('permission denied')
+  })
+
+  it('jaringan gagal → AppError network yang ramah', async () => {
+    h.rpc.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    const error = await getPreviousSets('e-bench').catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(AppError)
     expect((error as AppError).code).toBe('network')

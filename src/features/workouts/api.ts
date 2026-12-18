@@ -22,12 +22,15 @@
 
 import { AppError, mapSupabaseError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
-import type {
-  ExerciseCategory,
-  SessionDraft,
-  TrackingType,
-  WorkoutExercise,
-  WorkoutSession,
+import {
+  toPreviousSet,
+  type ExerciseCategory,
+  type PreviousSet,
+  type PreviousSetRow,
+  type SessionDraft,
+  type TrackingType,
+  type WorkoutExercise,
+  type WorkoutSession,
 } from '@/types/domain'
 
 /** Client app (§6.1) — default semua fungsi API. */
@@ -227,6 +230,38 @@ export async function deleteWorkoutSession(
     // Jaringan/exception tak terduga → pemetaan ramah (§6.7).
     throw mapSupabaseError(err)
   }
+}
+
+// ============================================================
+// T2-20 — getPreviousSets (TECH_SPEC.md §6.3, §6.5 RPC)
+// ============================================================
+
+/**
+ * Ambil **seluruh set dari sesi terakhir** exercise tersebut
+ * (T2-20, §6.5 — bukan hanya satu set terakhir; keputusan D9).
+ *
+ * - RPC `get_previous_sets(p_exercise_id)` sudah memfilter
+ *   `user_id = auth.uid()` (security invoker) dan mengurutkan
+ *   `set_number` — klien tidak mengurangi/menyortir ulang.
+ * - Hasil snake_case dipetakan `toPreviousSet` → `PreviousSet[]`
+ *   (`sessionId`, `workoutDate`, `setNumber`, `reps`, `weight`).
+ * - Tanpa riwayat → array kosong (bukan error) — UI menampilkan
+ *   empty state "Belum ada riwayat…" (UI_UX §6.5).
+ * - Error → `mapSupabaseError` (§6.7); pesan mentah tidak pernah
+ *   sampai ke UI.
+ */
+export async function getPreviousSets(
+  exerciseId: string,
+  klien: Klien = supabase,
+): Promise<PreviousSet[]> {
+  let res: { data: PreviousSetRow[] | null; error: unknown }
+  try {
+    res = await klien.rpc('get_previous_sets', { p_exercise_id: exerciseId })
+  } catch (err) {
+    throw mapSupabaseError(err)
+  }
+  if (res.error) throw mapSupabaseError(res.error)
+  return (res.data ?? []).map(toPreviousSet)
 }
 
 export default saveWorkoutSession

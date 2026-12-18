@@ -45,6 +45,12 @@ export interface ExerciseBlockProps {
   /** Salin set terakhir yang terisi ke set baru (§6.3). */
   onSalinSetTerakhir: () => void
   /**
+   * Buka **O02 Copy Previous** untuk exercise ini (§6.3 "Salin dari
+   * sesi sebelumnya"; selalu dirender — bila tak ada riwayat modal
+   * menampilkan empty state, UI_UX §6.5).
+   */
+  onSalinSebelumnya: () => void
+  /**
    * Fokus ke input reps set pertama saat exercise baru ditambahkan
    * (§6.3 "Default & asumsi"). Dikirim ke BARIS PERTAMA pada kedua
    * varian render — hanya varian yang terlihat yang benar-benar
@@ -106,6 +112,23 @@ const IKON_SALIN = (
   </svg>
 )
 
+/** ↺ — **Salin dari sesi sebelumnya** (O02, UI_UX §6.3 wireframe). */
+const IKON_SEBELUMNYA = (
+  <svg
+    aria-hidden="true"
+    className="h-4 w-4"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+  </svg>
+)
+
 export function ExerciseBlock({
   nomor,
   entry,
@@ -113,6 +136,7 @@ export function ExerciseBlock({
   onTambahSet,
   onHapusSet,
   onSalinSetTerakhir,
+  onSalinSebelumnya,
   fokusSet,
   errSets,
   fokusSetError,
@@ -229,8 +253,10 @@ export function ExerciseBlock({
       )}
 
       {/* --- Aksi set (§6.3): Tambah Set selalu; Salin set terakhir
-          hanya bila ada set berisi. Mobile menumpuk, desktop sejajar. */}
-      <div className="mt-3 flex flex-col gap-2 md:flex-row">
+          hanya bila ada set berisi; Salin dari sesi sebelumnya selalu
+          (O02 — modal yang menjelaskan bila kosong). Mobile menumpuk,
+          desktop sejajar. */}
+      <div className="mt-3 flex flex-col gap-2 md:flex-row md:flex-wrap">
         <Button
           ref={tambahSetRef}
           variant="secondary"
@@ -250,6 +276,14 @@ export function ExerciseBlock({
             Salin set terakhir
           </Button>
         )}
+        <Button
+          variant="ghost"
+          icon={IKON_SEBELUMNYA}
+          onClick={onSalinSebelumnya}
+          className="w-full md:w-auto"
+        >
+          Salin dari sesi sebelumnya
+        </Button>
       </div>
     </li>
   )

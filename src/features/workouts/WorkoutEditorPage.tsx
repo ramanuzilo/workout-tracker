@@ -69,6 +69,7 @@ import { SkeletonList, SkeletonText } from '@/components/ui/Skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { formatNumberID } from '@/lib/calculations'
+import { formatDateID } from '@/lib/date'
 import { AppError, mapSupabaseError } from '@/lib/errors'
 import { validateDraft, type DraftErrors } from '@/lib/validation'
 import {
@@ -79,9 +80,10 @@ import {
   simpanDraft,
 } from '@/lib/draft-storage'
 import { getWorkoutSession, saveWorkoutSession } from './api'
-import type { Exercise, SessionDraft } from '@/types/domain'
+import type { Exercise, PreviousSet, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
+import { CopyPreviousModal } from './components/CopyPreviousModal'
 import { LayarTidakDitemukan } from './components/LayarTidakDitemukan'
 import { SessionForm, type SessionFormPatch } from './components/SessionForm'
 import {
@@ -190,6 +192,9 @@ export function WorkoutEditorPage() {
   const [draft, dispatch] = useReducer(editorReducer, mode, draftAwal)
   const navigate = useNavigate()
   const [pickerTerbuka, setPickerTerbuka] = useState(false)
+  // Index exercise yang memicu **O02 Copy Previous** (T2-20) —
+  // null = modal tertutup.
+  const [salinSasaran, setSalinSasaran] = useState<number | null>(null)
   // Index exercise yang baru ditambahkan → SetRow pertamanya
   // mendapat `autoFokus` (§6.3 "Default & asumsi").
   const [fokusSet, setFokusSet] = useState<number | null>(null)
@@ -468,6 +473,30 @@ export function WorkoutEditorPage() {
     dispatch({ type: 'updateSet', exerciseIndex, setIndex, patch: salinan })
   }
 
+  // --- Salin dari sesi sebelumnya / O02 (T2-20, §6.3 + §8.5) ---
+
+  /** Buka **Copy Previous** untuk exercise di `indeks`. */
+  const salinDariSebelumnya = (indeks: number) => setSalinSasaran(indeks)
+
+  /** Entry yang sedang disalin — `null` bila index sudah tidak ada. */
+  const entrySalin =
+    salinSasaran !== null ? (draft.exercises[salinSasaran] ?? null) : null
+
+  /**
+   * Terapkan preview → action `copySets` (§8.5: **mengganti seluruh
+   * set** aktif, D9; bodyweight dipaksa `0` di reducer), tutup
+   * modal, toast **"{n} set disalin dari {tanggal}."** (§6.5).
+   * Hasil salinan biasa — pengguna bisa langsung mengeditnya.
+   */
+  const terapkanSalinan = (sets: PreviousSet[]) => {
+    if (salinSasaran === null || sets.length === 0) return
+    if (!draft.exercises[salinSasaran]) return
+    const tanggal = sets[0].workoutDate
+    dispatch({ type: 'copySets', exerciseIndex: salinSasaran, sets })
+    setSalinSasaran(null)
+    toast.success(`${sets.length} set disalin dari ${formatDateID(tanggal)}.`)
+  }
+
   // --- Banner draft (T2-14, §6.5 "Banner draft") ---
 
   /** **Lanjutkan**: muat draft tersimpan ke form (action `init` §8.5). */
@@ -667,6 +696,7 @@ export function WorkoutEditorPage() {
                   onTambahSet={() => tambahSet(indeks)}
                   onHapusSet={(setIndex) => hapusSet(indeks, setIndex)}
                   onSalinSetTerakhir={() => salinSetTerakhir(indeks)}
+                  onSalinSebelumnya={() => salinDariSebelumnya(indeks)}
                 />
               ) : null, // T2-17 mengisi `exercise` saat memuat data edit
             )}
@@ -704,6 +734,17 @@ export function WorkoutEditorPage() {
           onSelect={tambahExercise}
           usedExerciseIds={draft.exercises.map((entry) => entry.exerciseId)}
           onMintaNavigasi={guard.minta}
+        />
+
+        {/* O02 Copy Previous (T2-20): membuka riwayat SESI TERAKHIR
+            exercise yang sama (§6.5); konfirmasi **Salin {n} set**
+            mengganti seluruh set aktif (D9) + toast §6.5. */}
+        <CopyPreviousModal
+          open={entrySalin !== null && entrySalin.exercise !== undefined}
+          exercise={entrySalin?.exercise ?? null}
+          adaNilaiAktif={(entrySalin?.sets ?? []).some((s) => s.reps > 0 || s.weight > 0)}
+          onSalin={terapkanSalinan}
+          onClose={() => setSalinSasaran(null)}
         />
 
         {/* --- Fixed bottom (T2-16): SATU container untuk semua
