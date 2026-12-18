@@ -69,8 +69,8 @@ const IKON_PERINGATAN = (
   </svg>
 )
 
-const KELAS_HEADER = 'border-b border-line px-3 py-2 text-sm font-medium text-ink-muted'
-const KELAS_SEL = 'px-3 py-2 text-sm text-ink'
+const KELAS_HEADER = 'border-b border-line px-3 py-2 text-center text-sm font-medium text-ink-muted'
+const KELAS_SEL = 'px-3 py-2 text-center text-sm text-ink'
 
 export interface CopyPreviousModalProps {
   open: boolean
@@ -141,7 +141,7 @@ export function CopyPreviousModal({
         <table className="w-full border-collapse">
           <thead>
             <tr>
-              <th scope="col" className={`${KELAS_HEADER} w-14 text-center`}>
+              <th scope="col" className={`${KELAS_HEADER} w-14`}>
                 Set
               </th>
               <th scope="col" className={KELAS_HEADER}>
@@ -155,7 +155,7 @@ export function CopyPreviousModal({
           <tbody>
             {sets.map((set) => (
               <tr key={set.setNumber} className="border-b border-line last:border-0">
-                <td className={`${KELAS_SEL} text-center`}>{set.setNumber}</td>
+                <td className={KELAS_SEL}>{set.setNumber}</td>
                 <td className={KELAS_SEL}>{set.reps}</td>
                 <td className={KELAS_SEL}>{bodyweight ? '—' : set.weight}</td>
               </tr>
