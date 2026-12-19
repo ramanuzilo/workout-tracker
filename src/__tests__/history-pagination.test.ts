@@ -28,87 +28,10 @@
 import { describe, expect, it } from 'vitest'
 import { countSessions, listSessions } from '@/features/history/api'
 import { rentangHariTerakhir } from '@/lib/date'
+import { klienPostgrestTiruan, type SesiSeed } from '@/test/postgrest-tiruan'
 
-// ------------------------------------------------------------
-// PostgREST tiruan (semantik §6.6)
-// ------------------------------------------------------------
-
-interface SesiSeed {
-  id: string
-  name: string
-  workout_date: string
-  created_at: string
-  workout_exercises: { workout_sets: { reps: number; weight: number }[] }[]
-}
-
-interface Kueri {
-  filters: { col: keyof SesiSeed; op: 'gte' | 'lte'; v: string }[]
-  orders: { col: keyof SesiSeed; asc: boolean }[]
-  range: [number, number] | null
-  /** Opsi `select(..., {count, head})` — untuk `countSessions`. */
-  head: { count?: string; head?: boolean } | null
-}
-
-/** Client tiruan: `from().select().order().order().range()[.gte/.lte]` + await. */
-function klienPostgrestTiruan(rows: SesiSeed[]) {
-  return {
-    from: (_tabel: string) => {
-      const q: Kueri = { filters: [], orders: [], range: null, head: null }
-      const b = {
-        select: (_s: string, opts?: { count?: string; head?: boolean }) => {
-          q.head = opts ?? null
-          return b
-        },
-        order: (col: keyof SesiSeed, opts?: { ascending?: boolean }) => {
-          q.orders.push({ col, asc: opts?.ascending !== false })
-          return b
-        },
-        range: (a: number, z: number) => {
-          q.range = [a, z]
-          return b
-        },
-        gte: (col: keyof SesiSeed, v: string) => {
-          q.filters.push({ col, op: 'gte', v })
-          return b
-        },
-        lte: (col: keyof SesiSeed, v: string) => {
-          q.filters.push({ col, op: 'lte', v })
-          return b
-        },
-        then: (
-          onOk: (v: { data: SesiSeed[] | null; error: null; count?: number }) => unknown,
-          onErr?: (e: unknown) => unknown,
-        ) => {
-          let out = rows.filter((r) =>
-            q.filters.every((f) =>
-              f.op === 'gte' ? (r[f.col] as string) >= f.v : (r[f.col] as string) <= f.v,
-            ),
-          )
-          // `head: true` → hanya count yang dikirim (tanpa baris data)
-          if (q.head?.head) {
-            return Promise.resolve({ data: null, error: null, count: out.length }).then(
-              onOk,
-              onErr,
-            )
-          }
-          out = [...out].sort((a, b2) => {
-            for (const o of q.orders) {
-              const av = a[o.col] as string
-              const bv = b2[o.col] as string
-              if (av === bv) continue
-              const cmp = av < bv ? -1 : 1
-              return o.asc ? cmp : -cmp
-            }
-            return 0
-          })
-          if (q.range) out = out.slice(q.range[0], q.range[1] + 1)
-          return Promise.resolve({ data: out, error: null }).then(onOk, onErr)
-        },
-      }
-      return b
-    },
-  }
-}
+// PostgREST tiruan: lihat `src/test/postgrest-tiruan.ts` (semantik
+// §6.6 — filter ISO, sort multi-kunci, range inklusif, head+count).
 
 // ------------------------------------------------------------
 // Seed deterministik: 35 sesi, 7 tanggal (5 per tanggal),
