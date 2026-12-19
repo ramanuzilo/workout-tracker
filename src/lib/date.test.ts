@@ -10,7 +10,13 @@
 // ============================================================
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defaultSessionName, formatDateID, parseLocalDate, todayISO } from './date'
+import {
+  defaultSessionName,
+  formatDateID,
+  formatMonthID,
+  parseLocalDate,
+  todayISO,
+} from './date'
 
 // Akses `process.env` tanpa `@types/node` (di luar daftar §3.3) —
 // pola sama dengan src/test/security/harness.ts. Objek `env`
@@ -145,6 +151,21 @@ describe('formatDateID — format bahasa Indonesia + rollover (§7.4)', () => {
       expect(formatDateID('2026-01-01')).toBe('1 Jan 2026')
       expect(formatDateID('2026-12-31')).toBe('31 Des 2026')
     })
+  })
+})
+
+describe('formatMonthID — label kelompok bulan History (D11)', () => {
+  it('format dasar: "Desember 2026"', () => {
+    expect(formatMonthID('2026-12-05')).toBe('Desember 2026')
+  })
+
+  it('pergantian bulan/tahun: "Januari 2027"', () => {
+    expect(formatMonthID('2027-01-01')).toBe('Januari 2027')
+  })
+
+  it('bulan lain memakai nama Indonesia penuh (Juli → "Juli")', () => {
+    expect(formatMonthID('2026-07-04')).toBe('Juli 2026')
+    expect(formatMonthID('2026-05-10')).toBe('Mei 2026')
   })
 })
 

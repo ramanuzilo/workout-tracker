@@ -37,6 +37,17 @@ export function formatDateID(iso: string): string {
   }).format(parseLocalDate(iso))
 }
 
+/**
+ * 'YYYY-MM-DD' → "Desember 2026" (label kelompok bulan History,
+ * UI_UX_SPEC.md D11 / §6.7 — casing mengikuti CSS di call site).
+ */
+export function formatMonthID(iso: string): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  }).format(parseLocalDate(iso))
+}
+
 /** Nama default sesi mengikuti tanggal (§7.4). */
 export function defaultSessionName(iso: string): string {
   return `Workout ${formatDateID(iso)}`
