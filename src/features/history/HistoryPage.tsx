@@ -1,43 +1,97 @@
 // ============================================================
 // EVOLTRA — HistoryPage (UI_UX_SPEC.md §6.7 P06, D11,
-// TECH_SPEC.md §8.1, backlog T3-02)
+// TECH_SPEC.md §8.1, backlog T3-02 + T3-03)
 //
 // Tujuan §6.7: menemukan sesi lama dengan cepat — primary action
 // membuka detail (tanpa tombol primary global).
 //
-// Yang dipegang (acceptance T3-02):
+// Yang dipegang (acceptance T3-02 + T3-03):
 // - daftar terurut tanggal terbaru, dikelompokkan per bulan dengan
 //   label (D11: "Desember 2026"; casing uppercase via CSS)
 // - volume `N/A` bila tanpa external load (item `HistoryItem`)
 // - pagination MENAMBAH data tanpa menghapus yang sudah ada —
 //   halaman disimpan kumulatif di state lokal; offset = jumlah yang
 //   sudah tampil sehingga gagal muat tidak melewatkan halaman
-// - empty total: **"Belum ada riwayat"** + **Mulai Workout**
+// - filter tanggal preset **7/30/90 hari + Semua + Kustom**
+//   (default 30 hari §6.7); mengganti filter MERESET daftar ke
+//   halaman pertama; chip **Kustom** hanya MEMBUKA panel
+//   Dari/Sampai + **Terapkan** — query baru berubah saat Terapkan;
+//   Dari > Sampai → error inline dan filter TIDAK diterapkan
+// - counter "N workout" = TOTAL tanpa filter (§6.7 wireframe;
+//   acceptance: filter tidak mengubah angka di luar daftar) —
+//   sekaligus pembeda empty total vs empty filter
+// - empty total: **"Belum ada riwayat"** + **Mulai Workout**;
+//   empty filter: **"Tidak ada workout pada periode ini"** +
+//   **Tampilkan 30 hari** (dari preset 7) / **Tampilkan semua**
 // - error memuat: banner + **Coba lagi** (§6.7 state); gagal saat
 //   memuat lebih banyak: teks "Gagal memuat. Coba lagi." di bawah
 //   daftar (§6.7 pagination)
-// - skeleton awal 4 kartu (§11.3, gate 300 ms via SkeletonList)
+// - skeleton awal: 4 kartu + skeleton filter (§11.3/state §6.7)
 // - tombol **Muat lebih banyak** bila `hasMore`; habis → teks
 //   "Semua workout sudah ditampilkan."
 //
-// Filter tanggal (7/30/90/Kustom) adalah T3-03 — halaman ini
-// berfungsi penuh tanpa filter (keputusan di backlog).
+// Keputusan (dicatat di backlog T3-03):
+// - Preset `N hari` = `from = today − (N−1)`, `to = today`
+//   (N hari termasuk hari ini, komponen lokal §7.4).
+// - Panel Kustom: kedua field opsional (boleh salah satu); validasi
+//   hanya bila keduanya terisi (persis AC).
+// - Empty filter: preset 7 → "Tampilkan 30 hari" (naik bertahap);
+//   30/90/Kustom → "Tampilkan semua".
+// - Gagal memuat counter → counter disembunyikan (senyap) — tidak
+//   mengganggu daftar; empty bila count tak diketahui memakai
+//   empty filter (jangan mengklaim "Belum ada riwayat").
 // ============================================================
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { SkeletonList } from '@/components/ui/Skeleton'
-import { useHistory } from '@/hooks/useHistory'
-import { formatMonthID } from '@/lib/date'
+import { Input } from '@/components/ui/Input'
+import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
+import { useHistory, useSessionCount } from '@/hooks/useHistory'
+import { formatMonthID, rentangHariTerakhir } from '@/lib/date'
 import type { ListSessionsResult } from '@/features/history/api'
 import type { SessionSummary } from '@/types/domain'
 import { HistoryItem } from './components/HistoryItem'
 
 /** Ukuran halaman — default §6.6 (30). */
 const HAL = 30
+
+/** Pilihan filter §6.7 (tabel "Filter"); default 30 hari. */
+type Preset = '7' | '30' | '90' | 'all' | 'custom'
+
+/** Rentang tanggal ISO; field boleh kosong (tanpa batas). */
+interface Rentang {
+  from?: string
+  to?: string
+}
+
+const PRESET: { id: Preset; label: string }[] = [
+  { id: '7', label: '7 hari' },
+  { id: '30', label: '30 hari' },
+  { id: '90', label: '90 hari' },
+  { id: 'all', label: 'Semua' },
+  { id: 'custom', label: 'Kustom' },
+]
+
+/** Chip filter: aktif = primary-soft + border primary + teks tebal (§10). */
+function chipKelas(aktif: boolean): string {
+  return [
+    'shrink-0 rounded-control border px-3 py-1.5 text-sm transition-colors',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
+    aktif
+      ? 'border-primary bg-primary-soft font-semibold text-ink'
+      : 'border-line bg-surface text-ink-muted hover:bg-bg',
+  ].join(' ')
+}
+
+/** Terjemahan preset non-Kustom → rentang query (Kustom lewat Terapkan). */
+function rentangPreset(p: Preset): Rentang {
+  if (p === 'all') return {}
+  if (p === 'custom') return {} // tak dipakai — lihat pilihPreset()
+  return rentangHariTerakhir(Number(p))
+}
 
 interface GrupBulan {
   /** `YYYY-MM` — kunci stabil supaya halaman baru merge mulus. */
@@ -72,54 +126,188 @@ export function HistoryPage() {
   const [daftar, setDaftar] = useState<SessionSummary[]>([])
   const [offset, setOffset] = useState(0)
 
-  const { data, loading, error, refetch } = useHistory({ limit: HAL, offset })
+  // Filter tanggal (T3-03): default 30 hari (§6.7). `preset` = chip
+  // aktif (Kustom = panel terbuka); `rentang` = rentang yang
+  // BENAR-BENAR dipakai query — berubah hanya saat preset lain
+  // dipilih atau panel Kustom di-Terapkan. Menekan chip Kustom hanya
+  // MEMBUKA panel (§6.7: "Kustom → membuka panel Dari/Sampai +
+  // tombol Terapkan") — filter tidak berubah sebelum Terapkan.
+  const [preset, setPreset] = useState<Preset>('30')
+  const [rentang, setRentang] = useState<Rentang>(() => rentangHariTerakhir(30))
+  const [dari, setDari] = useState('')
+  const [sampai, setSampai] = useState('')
+  const [errKustom, setErrKustom] = useState<string | null>(null)
+
+  const { from, to } = rentang
+
+  const sesi = useHistory({ from, to, limit: HAL, offset })
+  // Counter tanpa filter (deps `[]`) — tak berubah saat filter berganti.
+  const hitung = useSessionCount()
 
   // Terima objek data BARU saja (identitas berbeda dari yang sudah
   // diproses): render ulang dengan objek lama tidak menggandakan
   // baris, dan retry setelah gagal tetap menambah hasil baru.
   const dataDiproses = useRef<ListSessionsResult | null>(null)
   useEffect(() => {
-    if (!data || dataDiproses.current === data) return
-    dataDiproses.current = data
+    if (!sesi.data || dataDiproses.current === sesi.data) return
+    dataDiproses.current = sesi.data
     setDaftar((prev) => {
-      if (offset === 0) return data.items
+      if (offset === 0) return sesi.data!.items
       const sudah = new Set(prev.map((s) => s.id))
-      return [...prev, ...data.items.filter((s) => !sudah.has(s.id))]
+      return [...prev, ...sesi.data!.items.filter((s) => !sudah.has(s.id))]
     })
-  }, [data, offset])
+  }, [sesi.data, offset])
 
-  const memuatAwal = loading && daftar.length === 0
-  const memuatLebih = loading && daftar.length > 0
-  const errorAwal = error !== null && daftar.length === 0
-  const errorLebih = error !== null && daftar.length > 0
-  const hasMore = data?.hasMore ?? false
-  const kosong = !memuatAwal && !errorAwal && daftar.length === 0
+  const memuatAwal = daftar.length === 0 && (sesi.loading || hitung.loading)
+  const memuatLebih = sesi.loading && daftar.length > 0
+  const errorAwal = sesi.error !== null && daftar.length === 0
+  const errorLebih = sesi.error !== null && daftar.length > 0
+  const hasMore = sesi.data?.hasMore ?? false
+  const kosongTotal = !memuatAwal && !errorAwal && daftar.length === 0 && hitung.data === 0
+  const kosongFilter = !memuatAwal && !errorAwal && daftar.length === 0 && hitung.data !== 0
 
   // Offset = jumlah yang sudah tampil: fetch berikutnya melanjutkan
   // persis dari situ (gagal pun, klik ulang tidak melewatkan halaman).
   const muatLebih = () => setOffset(daftar.length)
 
+  /**
+   * Ganti preset → MERESET daftar ke halaman pertama (§6.7:
+   * "Mengganti filter mereset daftar ke halaman pertama").
+   * Reset dilakukan di handler (bukan effect) agar tidak ada fetch
+   * dengan offset lama pada rentang baru.
+   *
+   * Kustom hanya membuka panel — query TIDAK berubah sampai
+   * Terapkan (rentang diganti di `terapkanKustom`).
+   */
+  const pilihPreset = (p: Preset) => {
+    if (p === 'custom') {
+      setPreset('custom')
+      return
+    }
+    setPreset(p)
+    setRentang(rentangPreset(p))
+    setDaftar([])
+    setOffset(0)
+  }
+
+  /** Terapkan panel Kustom; Dari > Sampai → error inline, jangan terapkan (§6.7). */
+  const terapkanKustom = (e: FormEvent) => {
+    e.preventDefault()
+    if (dari && sampai && dari > sampai) {
+      setErrKustom('Tanggal Dari tidak boleh setelah Tanggal Sampai.')
+      return
+    }
+    setErrKustom(null)
+    setPreset('custom')
+    setRentang({ from: dari || undefined, to: sampai || undefined })
+    setDaftar([])
+    setOffset(0)
+  }
+
+  // Aksi empty filter (§6.7 state): preset 7 naik bertahap ke 30
+  // hari; sisanya langsung ke Semua.
+  const aksiKosongFilter =
+    preset === '7'
+      ? { label: 'Tampilkan 30 hari', onClick: () => pilihPreset('30') }
+      : { label: 'Tampilkan semua', onClick: () => pilihPreset('all') }
+
   return (
     <>
       <header className="mb-4">
-        <h1 className="text-xl font-bold text-ink">History</h1>
+        <div className="sm:flex sm:items-start sm:justify-between sm:gap-4">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-ink">History</h1>
+            {/* Counter TOTAL tanpa filter (§6.7); bila gagal → senyap. */}
+            {hitung.data !== null && (
+              <p className="mt-0.5 text-sm text-ink-muted">{hitung.data} workout</p>
+            )}
+          </div>
+
+          {/* Chips filter — scroll horizontal (§6.7); skeleton saat loading awal. */}
+          <div className="mt-3 min-w-0 sm:mt-1 sm:flex-1">
+            {memuatAwal ? (
+              <div className="flex gap-2" aria-hidden="true">
+                {PRESET.map((p) => (
+                  <Skeleton key={p.id} className="h-9 w-16 rounded-control" />
+                ))}
+              </div>
+            ) : (
+              <div
+                className="flex gap-2 overflow-x-auto pb-1"
+                role="group"
+                aria-label="Filter tanggal"
+              >
+                {PRESET.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={preset === p.id}
+                    onClick={() => pilihPreset(p.id)}
+                    className={chipKelas(preset === p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Panel Kustom (§6.7): tanggal Dari / Sampai + tombol Terapkan. */}
+        {preset === 'custom' && (
+          <form
+            onSubmit={terapkanKustom}
+            className="mt-3 grid gap-3 rounded-card border border-line bg-surface p-3 sm:grid-cols-2"
+          >
+            <Input
+              type="date"
+              label="Dari"
+              optional
+              value={dari}
+              onChange={(e) => {
+                setDari(e.target.value)
+                setErrKustom(null)
+              }}
+            />
+            <Input
+              type="date"
+              label="Sampai"
+              optional
+              value={sampai}
+              onChange={(e) => {
+                setSampai(e.target.value)
+                setErrKustom(null)
+              }}
+            />
+            {errKustom && (
+              <p role="alert" className="text-sm text-danger sm:col-span-2">
+                {errKustom}
+              </p>
+            )}
+            <div className="sm:col-span-2">
+              <Button type="submit" variant="secondary">
+                Terapkan
+              </Button>
+            </div>
+          </form>
+        )}
       </header>
 
       {/* Error memuat (§6.7 state): banner pesan ramah + Coba lagi. */}
-      {errorAwal && error && (
+      {errorAwal && sesi.error && (
         <div className="mb-4">
-          <Banner action={{ label: 'Coba lagi', onClick: refetch }}>
-            {error.userMessage}
+          <Banner action={{ label: 'Coba lagi', onClick: sesi.refetch }}>
+            {sesi.error.userMessage}
           </Banner>
         </div>
       )}
 
-      {/* Loading awal: 4 skeleton kartu (§11.3; filter skeleton
-          menyusul bersama filter di T3-03). */}
+      {/* Loading awal: skeleton filter (di header) + 4 kartu (§11.3). */}
       {memuatAwal && <SkeletonList loading={memuatAwal} count={4} />}
 
-      {/* Empty total (§6.7 state): tanpa workout sama sekali. */}
-      {kosong && (
+      {/* Empty total (§6.7 state): tanpa workout sama sekali —
+          berlaku walau filter aktif (count = total tanpa filter). */}
+      {kosongTotal && (
         <EmptyState
           title="Belum ada riwayat"
           description="Workout yang Anda simpan akan muncul di sini."
@@ -127,6 +315,15 @@ export function HistoryPage() {
             label: 'Mulai Workout',
             onClick: () => navigate('/workout/new'),
           }}
+        />
+      )}
+
+      {/* Empty filter (§6.7 state): ada data, tapi tidak di rentang ini. */}
+      {kosongFilter && (
+        <EmptyState
+          title="Tidak ada workout pada periode ini"
+          description="Ubah rentang tanggal untuk melihat data lain."
+          action={aksiKosongFilter}
         />
       )}
 
@@ -152,7 +349,7 @@ export function HistoryPage() {
             {errorLebih ? (
               <p className="text-sm text-ink-muted">
                 Gagal memuat.{' '}
-                <Button variant="ghost" size="sm" onClick={refetch}>
+                <Button variant="ghost" size="sm" onClick={sesi.refetch}>
                   Coba lagi
                 </Button>
               </p>

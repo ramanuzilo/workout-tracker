@@ -1,12 +1,14 @@
 // ============================================================
-// EVOLTRA — uji History API (TECH_SPEC.md §6.6, §6.7, backlog T3-01)
+// EVOLTRA — uji History API (TECH_SPEC.md §6.6, §6.7, backlog
+// T3-01 + T3-03)
 //
 // Mock client Supabase: tes memeriksa kontrak PANGGILAN query
 // (select ringan §6.6, urut workout_date desc → created_at desc,
 // range offset..offset+limit, filter ISO) dan hasil agregasi client
 // (exerciseCount, setCount, volume null tanpa external load,
-// hasMore + baris ekstra dibuang). Perilaku RLS diverifikasi
-// terpisah lewat `npm run test:security`.
+// hasMore + baris ekstra dibuang) serta `countSessions` (head +
+// count exact — counter total tanpa filter, T3-03). Perilaku RLS
+// diverifikasi terpisah lewat `npm run test:security`.
 // ============================================================
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,11 +22,13 @@ vi.mock('@/lib/supabase', () => ({
   supabase: { from: h.from },
 }))
 
-import { listSessions } from './api'
+import { countSessions, listSessions } from './api'
 
 interface Hasil {
   data: unknown
   error: unknown
+  /** Hanya untuk `countSessions` (PostgREST mengembalikan `count`). */
+  count?: number | null
 }
 
 /**
@@ -262,5 +266,53 @@ describe('listSessions — error §6.7 (T3-01)', () => {
     const hasil = await listSessions()
 
     expect(hasil).toEqual({ items: [], hasMore: false })
+  })
+})
+
+describe('countSessions — counter total tanpa filter (T3-03)', () => {
+  it('select head + count exact pada kolom id → jumlah total', async () => {
+    const b = builderList({ data: null, error: null, count: 11 })
+
+    const n = await countSessions()
+
+    expect(h.from).toHaveBeenCalledWith('workout_sessions')
+    // head + count exact: hanya baris hitungan yang dikirim
+    expect(b.select).toHaveBeenCalledWith('id', { count: 'exact', head: true })
+    // query ringan: tanpa urut, tanpa pagination, tanpa filter tanggal
+    expect(b.order).not.toHaveBeenCalled()
+    expect(b.range).not.toHaveBeenCalled()
+    expect(b.gte).not.toHaveBeenCalled()
+    expect(b.lte).not.toHaveBeenCalled()
+    expect(n).toBe(11)
+  })
+
+  it('TANPA filter user_id — pembatasan milik pemakai diserahkan ke RLS (§6.2)', async () => {
+    const b = builderList({ data: null, error: null, count: 5 })
+
+    await countSessions()
+
+    expect(b.eq).not.toHaveBeenCalled()
+    expect(JSON.stringify(b.select.mock.calls)).not.toContain('user_id')
+  })
+
+  it('count null → 0 (bukan crash / NaN)', async () => {
+    builderList({ data: null, error: null, count: null })
+
+    expect(await countSessions()).toBe(0)
+  })
+
+  it('error Supabase → AppError ramah (§6.7, pesan mentah tak bocor)', async () => {
+    builderList({
+      data: null,
+      error: { code: '42501', message: 'permission denied for table workout_sessions' },
+    })
+
+    const err = await countSessions().catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(AppError)
+    expect(err).toMatchObject({
+      code: 'forbidden',
+      userMessage: 'Anda tidak memiliki akses ke data ini.',
+    })
   })
 })

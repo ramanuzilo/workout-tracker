@@ -534,7 +534,12 @@ describe('alur logging — isolasi draft A/B (§8.6, §12.2)', () => {
     expect(nama.value).toMatch(/^Workout /)
 
     // Key milik user A dihapus dari perangkat bersama (§8.6).
-    expect(localStorage.getItem('workout-draft:v1:u1:new')).toBeNull()
+    // Pembersihan berjalan di effect setelah `userId` siap (auth
+    // resolve async) → tunggu daripada meng-assert sinkron; jika
+    // pembersihan tidak pernah terjadi, waitFor tetap GAGAL.
+    await waitFor(() =>
+      expect(localStorage.getItem('workout-draft:v1:u1:new')).toBeNull(),
+    )
   })
 })
 

@@ -1,6 +1,6 @@
 // ============================================================
 // EVOLTRA — integration test pagination History
-// (TECH_SPEC.md §6.6, backlog T3-01)
+// (TECH_SPEC.md §6.6, backlog T3-01 + T3-03)
 //
 // Backend PostgREST TIRUAN in-memory yang meniru semantik query
 // `listSessions`: filter `gte`/`lte` pada kolom date (string ISO),
@@ -20,10 +20,14 @@
 //   tetap.
 // - Agregasi per item (exerciseCount/setCount/volume) cocok dengan
 //   hitungan manual; sesi bodyweight-only → volume `null`.
+// - Alur preset filter T3-03: `rentangHariTerakhir` → `listSessions`
+//   (7/30/90 hari, Semua, Kustom valid/kosong) dan `countSessions`
+//   = total TANPA filter (counter tak terpengaruh filter).
 // ============================================================
 
 import { describe, expect, it } from 'vitest'
-import { listSessions } from '@/features/history/api'
+import { countSessions, listSessions } from '@/features/history/api'
+import { rentangHariTerakhir } from '@/lib/date'
 
 // ------------------------------------------------------------
 // PostgREST tiruan (semantik §6.6)
@@ -41,15 +45,20 @@ interface Kueri {
   filters: { col: keyof SesiSeed; op: 'gte' | 'lte'; v: string }[]
   orders: { col: keyof SesiSeed; asc: boolean }[]
   range: [number, number] | null
+  /** Opsi `select(..., {count, head})` — untuk `countSessions`. */
+  head: { count?: string; head?: boolean } | null
 }
 
 /** Client tiruan: `from().select().order().order().range()[.gte/.lte]` + await. */
 function klienPostgrestTiruan(rows: SesiSeed[]) {
   return {
     from: (_tabel: string) => {
-      const q: Kueri = { filters: [], orders: [], range: null }
+      const q: Kueri = { filters: [], orders: [], range: null, head: null }
       const b = {
-        select: (_s: string) => b,
+        select: (_s: string, opts?: { count?: string; head?: boolean }) => {
+          q.head = opts ?? null
+          return b
+        },
         order: (col: keyof SesiSeed, opts?: { ascending?: boolean }) => {
           q.orders.push({ col, asc: opts?.ascending !== false })
           return b
@@ -67,7 +76,7 @@ function klienPostgrestTiruan(rows: SesiSeed[]) {
           return b
         },
         then: (
-          onOk: (v: { data: SesiSeed[]; error: null }) => unknown,
+          onOk: (v: { data: SesiSeed[] | null; error: null; count?: number }) => unknown,
           onErr?: (e: unknown) => unknown,
         ) => {
           let out = rows.filter((r) =>
@@ -75,6 +84,13 @@ function klienPostgrestTiruan(rows: SesiSeed[]) {
               f.op === 'gte' ? (r[f.col] as string) >= f.v : (r[f.col] as string) <= f.v,
             ),
           )
+          // `head: true` → hanya count yang dikirim (tanpa baris data)
+          if (q.head?.head) {
+            return Promise.resolve({ data: null, error: null, count: out.length }).then(
+              onOk,
+              onErr,
+            )
+          }
           out = [...out].sort((a, b2) => {
             for (const o of q.orders) {
               const av = a[o.col] as string
@@ -294,5 +310,101 @@ describe('listSessions — agregasi client per item (integration T3-01)', () => 
     expect(nulls).toHaveLength(7) // i % 5 === 0 → 7 sesi
     expect(ribu).toHaveLength(7) // i % 5 === 1 → 7 sesi
     expect(hasil.items.filter((s) => s.volume === 500)).toHaveLength(21)
+  })
+})
+
+describe('alur filter preset History (integration T3-03)', () => {
+  // Seed: 5 sesi per tanggal, 12–18 Des 2026 (35 total).
+
+  it('preset 7 hari (today 18 Des): from 12 Des INKLUSIF → seluruh seed urut', async () => {
+    const r = rentangHariTerakhir(7, '2026-12-18')
+    expect(r).toEqual({ from: '2026-12-12', to: '2026-12-18' })
+
+    const hasil = await listSessions({ ...r, limit: N }, klienBaru())
+
+    // from = batas awal seed → jika eksklusif, 5 sesi 12 Des hilang
+    expect(hasil.items).toHaveLength(N)
+    expect(hasil.items.map((s) => s.id)).toEqual(URUT.map((s) => s.id))
+    expect(hasil.hasMore).toBe(false)
+  })
+
+  it('preset 7 hari (today 14 Des) → hanya 12–14 Des (15 sesi), urutan tetap', async () => {
+    const r = rentangHariTerakhir(7, '2026-12-14')
+    expect(r).toEqual({ from: '2026-12-08', to: '2026-12-14' })
+
+    const hasil = await listSessions(r, klienBaru())
+
+    const expected = URUT.filter((s) => s.workout_date <= '2026-12-14')
+    expect(hasil.items.map((s) => s.id)).toEqual(expected.map((s) => s.id))
+    expect(hasil.items).toHaveLength(15) // 3 tanggal × 5 sesi
+    expect(hasil.items.every((s) => s.workoutDate >= '2026-12-12')).toBe(true)
+    expect(hasil.items.every((s) => s.workoutDate <= '2026-12-14')).toBe(true)
+    expect(hasil.hasMore).toBe(false)
+  })
+
+  it('preset 30 hari → seluruh seed; default limit 30 → hasMore + halaman 2', async () => {
+    const r = rentangHariTerakhir(30, '2026-12-18')
+    expect(r).toEqual({ from: '2026-11-19', to: '2026-12-18' })
+
+    const hal1 = await listSessions(r, klienBaru())
+    const hal2 = await listSessions({ ...r, offset: 30 }, klienBaru())
+
+    expect(hal1.items).toHaveLength(30)
+    expect(hal1.hasMore).toBe(true)
+    expect(hal2.items).toHaveLength(5)
+    expect(hal2.hasMore).toBe(false)
+    expect([...hal1.items, ...hal2.items].map((s) => s.id)).toEqual(
+      URUT.map((s) => s.id),
+    )
+  })
+
+  it('preset 90 hari melewati pergantian tahun → seed tetap ikut', async () => {
+    const r = rentangHariTerakhir(90, '2027-01-15')
+    expect(r).toEqual({ from: '2026-10-18', to: '2027-01-15' })
+
+    const hasil = await listSessions({ ...r, limit: N }, klienBaru())
+
+    expect(hasil.items).toHaveLength(N)
+    expect(hasil.items.map((s) => s.id)).toEqual(URUT.map((s) => s.id))
+  })
+
+  it('Semua (tanpa filter) → seluruh seed + pagination tetap berlaku', async () => {
+    const hal1 = await listSessions({ limit: 30 }, klienBaru())
+    const hal2 = await listSessions({ limit: 30, offset: 30 }, klienBaru())
+
+    expect(hal1.items).toHaveLength(30)
+    expect(hal1.hasMore).toBe(true)
+    expect(hal2.items).toHaveLength(5)
+    expect([...hal1.items, ...hal2.items].map((s) => s.id)).toEqual(
+      URUT.map((s) => s.id),
+    )
+  })
+
+  it('Kustom valid → potong tepat 14–16 Des; Kustom di luar rentang → kosong', async () => {
+    const valid = await listSessions(
+      { from: '2026-12-14', to: '2026-12-16' },
+      klienBaru(),
+    )
+    expect(valid.items).toHaveLength(15)
+    expect(valid.items.every((s) => s.workoutDate <= '2026-12-16')).toBe(true)
+
+    // rentang tanpa data → empty filter (items kosong, bukan error)
+    const kosong = await listSessions(
+      { from: '2026-01-01', to: '2026-01-31' },
+      klienBaru(),
+    )
+    expect(kosong).toEqual({ items: [], hasMore: false })
+  })
+
+  it('countSessions = TOTAL tanpa filter (35) walau daftar terfilter 15 — angka di luar daftar tak berubah', async () => {
+    const total = await countSessions(klienBaru())
+    const daftar = await listSessions(
+      { from: '2026-12-14', to: '2026-12-16' },
+      klienBaru(),
+    )
+
+    expect(total).toBe(N)
+    expect(daftar.items).toHaveLength(15)
+    expect(total).not.toBe(daftar.items.length)
   })
 })

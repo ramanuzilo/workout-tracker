@@ -48,6 +48,29 @@ export function formatMonthID(iso: string): string {
   }).format(parseLocalDate(iso))
 }
 
+/**
+ * Rentang N hari terakhir termasuk hari ini (preset filter History
+ * §6.7: 7/30/90 hari) — `from = today − (N−1)`, `to = today`.
+ *
+ * Komponen lokal (bukan UTC) agar tidak bergeser sehari (§7.4);
+ * semua operasi pada string ISO sehingga aman lintas timezone.
+ *
+ * @param hari jumlah hari (≥ 1)
+ * @param today batas atas; default `todayISO()` — param agar mudah diuji
+ * @returns `{ from, to }` string ISO `YYYY-MM-DD`
+ */
+export function rentangHariTerakhir(
+  hari: number,
+  today: string = todayISO(),
+): { from: string; to: string } {
+  const d = parseLocalDate(today)
+  d.setDate(d.getDate() - (hari - 1))
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return { from: `${y}-${m}-${day}`, to: today }
+}
+
 /** Nama default sesi mengikuti tanggal (§7.4). */
 export function defaultSessionName(iso: string): string {
   return `Workout ${formatDateID(iso)}`

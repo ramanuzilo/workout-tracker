@@ -1,30 +1,33 @@
 // ============================================================
 // EVOLTRA — uji HistoryPage / P06 (UI_UX_SPEC.md §6.7, D11,
-// backlog T3-02)
+// backlog T3-02 + T3-03)
 //
-// `useHistory` di-mock: halaman diuji perilaku UI (pengelompokan
-// per bulan, urutan, volume N/A, akumulasi pagination, empty/
-// error/loading) — bukan jaringan. Perilaku query & hook sudah
-// diuji di `features/history/api.test.ts` dan `hooks/
-// useHistory.test.ts` (T3-01); perilaku item ada di
-// `HistoryItem` lewat test ini.
+// `useHistory` + `useSessionCount` di-mock: halaman diuji perilaku
+// UI (pengelompokan per bulan, urutan, volume N/A, akumulasi
+// pagination, empty/error/loading, filter tanggal & counter) —
+// bukan jaringan. Perilaku query & hook sudah diuji di
+// `features/history/api.test.ts` dan `hooks/useHistory.test.ts`
+// (T3-01/T3-03); perilaku item ada di `HistoryItem` lewat test ini.
 // ============================================================
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '@/lib/errors'
+import { rentangHariTerakhir } from '@/lib/date'
 import type { AsyncState } from '@/hooks/useAsync'
 import type { ListSessionsResult } from '@/features/history/api'
 import type { SessionSummary } from '@/types/domain'
 
 const h = vi.hoisted(() => ({
   useHistory: vi.fn(),
+  useSessionCount: vi.fn(),
 }))
 
 vi.mock('@/hooks/useHistory', () => ({
   useHistory: h.useHistory,
+  useSessionCount: h.useSessionCount,
 }))
 
 import { HistoryPage } from './HistoryPage'
@@ -80,6 +83,17 @@ function state(over: Partial<AsyncState<ListSessionsResult>> = {}): AsyncState<L
   }
 }
 
+/** State untuk `useSessionCount` (AsyncState<number>). */
+function stateAngka(over: Partial<AsyncState<number>> = {}): AsyncState<number> {
+  return {
+    data: 0,
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+    ...over,
+  }
+}
+
 function renderHalaman() {
   return render(
     <MemoryRouter initialEntries={['/history']}>
@@ -100,6 +114,7 @@ const hrefItem = () =>
 beforeEach(() => {
   vi.clearAllMocks()
   h.useHistory.mockReturnValue(state({ data: HAL1, loading: false }))
+  h.useSessionCount.mockReturnValue(stateAngka())
 })
 
 describe('HistoryPage — daftar & pengelompokan (T3-02)', () => {
@@ -178,8 +193,15 @@ describe('HistoryPage — pagination kumulatif (T3-02)', () => {
 
     // hook dipanggil ulang dengan offset = jumlah yang sudah tampil
     // (3 di mock ini; 30 pada data nyata — sengaja berbasis jumlah
-    // agar gagal muat tidak pernah melewatkan halaman)
-    expect(h.useHistory).toHaveBeenLastCalledWith({ limit: 30, offset: 3 })
+    // agar gagal muat tidak pernah melewatkan halaman); filter
+    // default 30 hari tetap terpasang (T3-03)
+    const r30 = rentangHariTerakhir(30)
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 3,
+    })
   })
 
   it('saat memuat: tombol "Memuat…" aria-disabled (§6.7)', () => {
@@ -283,5 +305,236 @@ describe('HistoryPage — state kosong & error (T3-02)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Coba lagi' }))
     expect(refetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('HistoryPage — filter tanggal (T3-03)', () => {
+  it('default 30 hari: query memakai rentang 30 hari + counter total tampil', () => {
+    h.useSessionCount.mockReturnValue(stateAngka({ data: 11 }))
+
+    renderHalaman()
+
+    const r30 = rentangHariTerakhir(30)
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 0,
+    })
+    expect(screen.getByText('11 workout')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '30 hari' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('klik "7 hari" → rentang 7 hari + daftar direset (data lama tidak menempel)', async () => {
+    const user = userEvent.setup()
+    const r7 = rentangHariTerakhir(7)
+    // Konstanta STABIL — identitas `data` sama tiap render (mock yang
+    // membuat objek baru tiap panggilan membuat effect identitas
+    // berputar tanpa henti → render loop).
+    const DATA_7HARI: ListSessionsResult = {
+      items: [sesi('x', 'Rentang Pendek', '2026-12-18')],
+      hasMore: false,
+    }
+    // Mock berbasis argumen: rentang 7 hari → data berbeda.
+    h.useHistory.mockImplementation((opts?: { from?: string }) =>
+      state({
+        data: opts?.from === r7.from ? DATA_7HARI : HAL1,
+        loading: false,
+      }),
+    )
+
+    renderHalaman()
+    expect(hrefItem()).toHaveLength(3)
+
+    await user.click(screen.getByRole('button', { name: '7 hari' }))
+
+    // hanya data rentang baru — 3 item lama hilang (reset halaman 1)
+    await waitFor(() => expect(hrefItem()).toEqual(['/workout/x']))
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r7.from,
+      to: r7.to,
+      limit: 30,
+      offset: 0,
+    })
+    expect(screen.getByRole('button', { name: '7 hari' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('klik "Semua" → tanpa filter (from/to undefined)', async () => {
+    const user = userEvent.setup()
+
+    renderHalaman()
+    await user.click(screen.getByRole('button', { name: 'Semua' }))
+
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: undefined,
+      to: undefined,
+      limit: 30,
+      offset: 0,
+    })
+    expect(screen.getByRole('button', { name: 'Semua' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('counter TIDAK berubah saat filter berganti (angka di luar daftar)', async () => {
+    const user = userEvent.setup()
+    h.useSessionCount.mockReturnValue(stateAngka({ data: 11 }))
+
+    renderHalaman()
+    expect(screen.getByText('11 workout')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: '90 hari' }))
+    expect(screen.getByText('11 workout')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Semua' }))
+    expect(screen.getByText('11 workout')).toBeTruthy()
+  })
+
+  it('gagal memuat counter → counter disembunyikan, daftar tetap tampil', () => {
+    h.useSessionCount.mockReturnValue(
+      stateAngka({ data: null, error: new AppError('network', 'Koneksi bermasalah.') }),
+    )
+
+    renderHalaman()
+
+    expect(screen.queryByText(/^\d+ workout$/)).toBeNull()
+    expect(hrefItem()).toHaveLength(3)
+  })
+
+  it('empty filter: ada data di luar rentang → "Tidak ada workout pada periode ini" + Tampilkan semua', async () => {
+    const user = userEvent.setup()
+    h.useHistory.mockReturnValue(
+      state({ data: { items: [], hasMore: false }, loading: false }),
+    )
+    h.useSessionCount.mockReturnValue(stateAngka({ data: 11 }))
+
+    renderHalaman()
+
+    expect(screen.getByText('Tidak ada workout pada periode ini')).toBeTruthy()
+    expect(screen.getByText('Ubah rentang tanggal untuk melihat data lain.')).toBeTruthy()
+    // BUKAN empty total
+    expect(screen.queryByText('Belum ada riwayat')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Tampilkan semua' }))
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: undefined,
+      to: undefined,
+      limit: 30,
+      offset: 0,
+    })
+  })
+
+  it('empty filter dari preset 7 hari → aksi "Tampilkan 30 hari" (naik bertahap)', async () => {
+    const user = userEvent.setup()
+    h.useHistory.mockReturnValue(
+      state({ data: { items: [], hasMore: false }, loading: false }),
+    )
+    h.useSessionCount.mockReturnValue(stateAngka({ data: 11 }))
+
+    renderHalaman()
+    await user.click(screen.getByRole('button', { name: '7 hari' }))
+
+    await user.click(screen.getByRole('button', { name: 'Tampilkan 30 hari' }))
+    const r30 = rentangHariTerakhir(30)
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 0,
+    })
+  })
+
+  it('empty total TETAP "Belum ada riwayat" walau filter aktif (count = 0)', () => {
+    h.useHistory.mockReturnValue(
+      state({ data: { items: [], hasMore: false }, loading: false }),
+    )
+    h.useSessionCount.mockReturnValue(stateAngka({ data: 0 }))
+
+    renderHalaman()
+
+    expect(screen.getByText('Belum ada riwayat')).toBeTruthy()
+    expect(screen.queryByText('Tidak ada workout pada periode ini')).toBeNull()
+  })
+
+  it('chip Kustom → panel tanggal Dari / Sampai + tombol Terapkan', async () => {
+    const user = userEvent.setup()
+
+    renderHalaman()
+    expect(screen.queryByRole('button', { name: 'Terapkan' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Kustom' }))
+
+    expect(screen.getByLabelText(/^Dari/)).toBeTruthy()
+    expect(screen.getByLabelText(/^Sampai/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Terapkan' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Kustom' }).getAttribute('aria-pressed')).toBe('true')
+    // membuka panel BELUM mengubah query — filter berubah saat Terapkan
+    const r30 = rentangHariTerakhir(30)
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 0,
+    })
+  })
+
+  it('Kustom valid (Dari ≤ Sampai) → Terapkan → query memakai rentang kustom', async () => {
+    const user = userEvent.setup()
+
+    renderHalaman()
+    await user.click(screen.getByRole('button', { name: 'Kustom' }))
+    fireEvent.change(screen.getByLabelText(/^Dari/), { target: { value: '2026-12-01' } })
+    fireEvent.change(screen.getByLabelText(/^Sampai/), { target: { value: '2026-12-10' } })
+    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
+
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: '2026-12-01',
+      to: '2026-12-10',
+      limit: 30,
+      offset: 0,
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('Kustom Dari > Sampai → error inline + filter TIDAK diterapkan (§6.7)', async () => {
+    const user = userEvent.setup()
+
+    renderHalaman()
+    await user.click(screen.getByRole('button', { name: 'Kustom' }))
+    fireEvent.change(screen.getByLabelText(/^Dari/), { target: { value: '2026-12-10' } })
+    fireEvent.change(screen.getByLabelText(/^Sampai/), { target: { value: '2026-12-01' } })
+    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
+
+    // error inline, filter tetap default30 hari (belum diterapkan)
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tanggal Dari tidak boleh setelah Tanggal Sampai.',
+    )
+    const r30 = rentangHariTerakhir(30)
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 0,
+    })
+
+    // memperbaiki tanggal → Terapkan sukses, error hilang
+    fireEvent.change(screen.getByLabelText(/^Sampai/), { target: { value: '2026-12-20' } })
+    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: '2026-12-10',
+      to: '2026-12-20',
+      limit: 30,
+      offset: 0,
+    })
+  })
+
+  it('loading awal → skeleton filter (bukan chip) + tidak ada panel kustom', () => {
+    h.useHistory.mockReturnValue(state({ loading: true }))
+
+    renderHalaman()
+
+    expect(screen.queryByRole('button', { name: '7 hari' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Filter tanggal' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Terapkan' })).toBeNull()
+    expect(screen.queryByText('Belum ada riwayat')).toBeNull()
   })
 })

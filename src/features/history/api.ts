@@ -119,3 +119,23 @@ export async function listSessions(
 
   return { items: tampil.map(keSummary), hasMore }
 }
+
+/**
+ * Jumlah TOTAL sesi workout milik pemakai — tanpa filter tanggal
+ * (counter header History §6.7 "18 workout"; acceptance T3-03:
+ * filter tidak mengubah angka di luar daftar).
+ *
+ * `head: true` + `count: 'exact'` → hanya baris hitungan yang
+ * dikirim (hemat untuk riwayat panjang). Pembatasan milik pemakai
+ * oleh RLS (§6.2) — tanpa filter client.
+ *
+ * @param klien client Supabase (default client app) — untuk test
+ * @throws {AppError} bila query gagal (§6.7)
+ */
+export async function countSessions(klien: Klien = supabase): Promise<number> {
+  const { count, error } = await klien
+    .from('workout_sessions')
+    .select('id', { count: 'exact', head: true })
+  if (error) throw mapSupabaseError(error)
+  return count ?? 0
+}

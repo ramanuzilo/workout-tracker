@@ -15,6 +15,7 @@ import {
   formatDateID,
   formatMonthID,
   parseLocalDate,
+  rentangHariTerakhir,
   todayISO,
 } from './date'
 
@@ -166,6 +167,62 @@ describe('formatMonthID — label kelompok bulan History (D11)', () => {
   it('bulan lain memakai nama Indonesia penuh (Juli → "Juli")', () => {
     expect(formatMonthID('2026-07-04')).toBe('Juli 2026')
     expect(formatMonthID('2026-05-10')).toBe('Mei 2026')
+  })
+})
+
+describe('rentangHariTerakhir — preset filter History (§6.7, T3-03)', () => {
+  it('7 hari: from = today − 6, to = today (hari ini termasuk)', () => {
+    expect(rentangHariTerakhir(7, '2026-12-19')).toEqual({
+      from: '2026-12-13',
+      to: '2026-12-19',
+    })
+  })
+
+  it('30 hari: from = today − 29 (bukan −30)', () => {
+    expect(rentangHariTerakhir(30, '2026-12-19')).toEqual({
+      from: '2026-11-20',
+      to: '2026-12-19',
+    })
+  })
+
+  it('90 hari melewati batas tahun', () => {
+    expect(rentangHariTerakhir(90, '2026-01-05')).toEqual({
+      from: '2025-10-08',
+      to: '2026-01-05',
+    })
+  })
+
+  it('rollover tahun: 7 hari dari 5 Jan → 30 Des tahun sebelumnya', () => {
+    expect(rentangHariTerakhir(7, '2026-01-05')).toEqual({
+      from: '2025-12-30',
+      to: '2026-01-05',
+    })
+  })
+
+  it('hari = 1 → from === to (rentang sehari)', () => {
+    expect(rentangHariTerakhir(1, '2026-12-19')).toEqual({
+      from: '2026-12-19',
+      to: '2026-12-19',
+    })
+  })
+
+  it('default today memakai todayISO() lokal', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 19, 12, 0, 0))
+    expect(rentangHariTerakhir(7)).toEqual({ from: '2026-12-13', to: '2026-12-19' })
+  })
+
+  it('timezone negatif (LA): mengikuti todayISO lokal, tidak geser sehari', () => {
+    denganTZ('America/Los_Angeles', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-01-01T02:00:00Z')) // LA: 31 Des 18:00
+      // Implementasi UTC akan memakai today '2026-01-01' → GAGAL;
+      // lokal: today 2025-12-31 → from 2025-12-25.
+      expect(rentangHariTerakhir(7)).toEqual({
+        from: '2025-12-25',
+        to: '2025-12-31',
+      })
+    })
   })
 })
 

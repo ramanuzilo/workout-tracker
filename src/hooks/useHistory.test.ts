@@ -1,10 +1,13 @@
 // ============================================================
-// EVOLTRA — uji hook useHistory (TECH_SPEC.md §8.4, backlog T3-01)
+// EVOLTRA — uji hook useHistory (TECH_SPEC.md §8.4, backlog
+// T3-01 + T3-03)
 //
 // Kontrak: opsi `from`/`to`/`limit`/`offset` diteruskan apa adanya
 // ke `listSessions`; hasil → `AsyncState<ListSessionsResult>`;
 // perubahan opsi (nilai primitif) memicu fetch ulang; error →
-// AppError + `refetch` mencoba lagi.
+// AppError + `refetch` mencoba lagi. `useSessionCount` memanggil
+// `countSessions` TANPA argumen (counter total, deps `[]` — tak
+// berubah saat filter halaman berganti).
 // ============================================================
 
 import { renderHook, waitFor } from '@testing-library/react'
@@ -13,13 +16,15 @@ import { AppError } from '@/lib/errors'
 
 const h = vi.hoisted(() => ({
   listSessions: vi.fn(),
+  countSessions: vi.fn(),
 }))
 
 vi.mock('@/features/history/api', () => ({
   listSessions: h.listSessions,
+  countSessions: h.countSessions,
 }))
 
-import { useHistory } from './useHistory'
+import { useHistory, useSessionCount } from './useHistory'
 
 const HASIL = {
   items: [
@@ -38,6 +43,7 @@ const HASIL = {
 beforeEach(() => {
   vi.clearAllMocks()
   h.listSessions.mockResolvedValue(HASIL)
+  h.countSessions.mockResolvedValue(11)
 })
 
 describe('useHistory — §8.4 (T3-01)', () => {
@@ -115,5 +121,43 @@ describe('useHistory — §8.4 (T3-01)', () => {
     result.current.refetch()
     await waitFor(() => expect(result.current.error).toBeNull())
     expect(result.current.data).toEqual(HASIL)
+  })
+})
+
+describe('useSessionCount — counter total (T3-03)', () => {
+  it('memanggil countSessions tanpa argumen → AsyncState<number>', async () => {
+    const { result } = renderHook(() => useSessionCount())
+
+    expect(result.current.loading).toBe(true)
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    expect(h.countSessions).toHaveBeenCalledTimes(1)
+    expect(h.countSessions).toHaveBeenCalledWith()
+    expect(result.current.data).toBe(11)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('deps []: render ulang TIDAK memicu fetch counter ulang', async () => {
+    const { rerender } = renderHook(() => useSessionCount())
+
+    await waitFor(() => expect(h.countSessions).toHaveBeenCalledTimes(1))
+    rerender()
+    rerender()
+
+    expect(h.countSessions).toHaveBeenCalledTimes(1)
+  })
+
+  it('error API → AppError; refetch mencoba lagi', async () => {
+    h.countSessions
+      .mockRejectedValueOnce(new AppError('network', 'Koneksi bermasalah.'))
+      .mockResolvedValueOnce(7)
+    const { result } = renderHook(() => useSessionCount())
+
+    await waitFor(() => expect(result.current.error).not.toBeNull())
+    expect(result.current.error?.code).toBe('network')
+
+    result.current.refetch()
+    await waitFor(() => expect(result.current.data).toBe(7))
+    expect(result.current.error).toBeNull()
   })
 })

@@ -14,6 +14,7 @@
 // ============================================================
 
 import {
+  countSessions,
   listSessions,
   type ListSessionsResult,
 } from '@/features/history/api'
@@ -33,4 +34,14 @@ export function useHistory(
     () => listSessions({ from, to, limit, offset }),
     [from, to, limit, offset],
   )
+}
+
+/**
+ * Ambil TOTAL sesi tanpa filter (`countSessions`) — counter header
+ * History §6.7; sengaja tidak memakai filter halaman agar angka
+ * di luar daftar tidak berubah saat pengguna mengganti filter
+ * (acceptance T3-03).
+ */
+export function useSessionCount(): AsyncState<number> {
+  return useAsync(() => countSessions(), [])
 }
