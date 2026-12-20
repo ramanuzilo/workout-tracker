@@ -18,6 +18,9 @@
 //   oleh draft storage saat kembali (T2-14).
 // - Pencarian di-debounce 300 ms oleh useExercises (§8.4); perubahan
 //   chip kategori langsung memicu fetch ulang.
+// - Dipakai ulang halaman Progress (T3-07, §6.8) dengan
+//   `title="Pilih exercise"` — isi daftar & perilaku sama, hanya
+//   judul dialog yang berbeda.
 // ============================================================
 
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
@@ -75,6 +78,12 @@ export interface ExercisePickerProps {
   onClose: () => void
   /** Satu exercise dipilih — picker sudah menutup diri sebelumnya. */
   onSelect: (exercise: Exercise) => void
+  /**
+   * Judul dialog (§7.6 — juga accessible name). Default "Tambah
+   * Exercise" (O01 editor); Progress memakai "Pilih exercise"
+   * (§6.8) tanpa mengubah isi daftar.
+   */
+  title?: string
   /** id exercise yang sudah ada di sesi → catatan halus (§6.4). */
   usedExerciseIds?: string[]
   /**
@@ -90,6 +99,7 @@ export function ExercisePicker({
   open,
   onClose,
   onSelect,
+  title = 'Tambah Exercise',
   usedExerciseIds = [],
   onMintaNavigasi,
 }: ExercisePickerProps) {
@@ -235,7 +245,7 @@ export function ExercisePicker({
     <Modal
       open={open}
       onClose={onClose}
-      title="Tambah Exercise"
+      title={title}
       variant="sheet"
       initialFocusRef={searchRef}
       // Desktop: modal max-w-lg, tinggi maksimal 80vh (§6.4).

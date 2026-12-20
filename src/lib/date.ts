@@ -38,6 +38,18 @@ export function formatDateID(iso: string): string {
 }
 
 /**
+ * 'YYYY-MM-DD' → "5 Des" — label sumbu X chart Progress
+ * (UI_UX_SPEC.md §6.8: "Sumbu X menampilkan tanggal dalam format
+ * pendek"; tanpa tahun agar muat di 360 px tanpa tumpang tindih).
+ */
+export function formatTanggalPendek(iso: string): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  }).format(parseLocalDate(iso))
+}
+
+/**
  * 'YYYY-MM-DD' → "Desember 2026" (label kelompok bulan History,
  * UI_UX_SPEC.md D11 / §6.7 — casing mengikuti CSS di call site).
  */

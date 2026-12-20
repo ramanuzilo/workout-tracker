@@ -1,0 +1,223 @@
+// ============================================================
+// EVOLTRA — uji ProgressChart / P07 (UI_UX_SPEC.md §6.8 aturan
+// chart, §9.3 anatomi kartu, TECH_SPEC.md §9.6/§9.7, backlog
+// T3-07)
+//
+// Chart Recharts diuji lewat jsdom dengan shim ukuran
+// (`src/test/chart-jsdom.ts`) — tanpa itu `ResponsiveContainer`
+// tidak merender SVG sama sekali.
+//
+// Yang diunci tes ini:
+// - satu garis memakai token tema (`--color-primary`,
+//   `--color-chart-grid`) — bukan warna hardcode (§9.7)
+// - `connectNulls={false}` → sesi tanpa beban jadi GAP (subpath
+//   terpisah di `d`), bukan 0 dan bukan garis lurus (§7.1)
+// - sumbu X tanggal format pendek, sumbu Y bersatuan (§6.8/§9.3)
+// - tooltip kustom: tanggal + nilai + satuan dengan token (§9.3)
+// - empty state: semua titik null (bodyweight) & satu titik (§9.7)
+// ============================================================
+
+import { render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ProgressPoint } from '@/types/domain'
+import { bongkarUkuranChart, pasangUkuranChart } from '@/test/chart-jsdom'
+import { IsiTooltip, ProgressChart } from './ProgressChart'
+
+function titik(date: string, topWeight: number | null, totalReps: number): ProgressPoint {
+  return { date, topWeight, totalReps }
+}
+
+/** Tiga sesi weighted — terurut tanggal naik (§7.2). */
+const WEIGHT: ProgressPoint[] = [
+  titik('2026-11-10', 50, 30),
+  titik('2026-12-03', 60, 36),
+  titik('2026-12-05', 62.5, 40),
+]
+
+/** Sesi kedua tanpa beban (bodyweight) → harus jadi gap. */
+const DENGAN_GAP: ProgressPoint[] = [
+  titik('2026-11-10', 50, 30),
+  titik('2026-12-03', null, 36),
+  titik('2026-12-05', 62.5, 40),
+]
+
+beforeEach(() => {
+  pasangUkuranChart()
+})
+
+afterEach(() => {
+  bongkarUkuranChart()
+})
+
+describe('ProgressChart — SVG, warna token, dan gap (§7.1, §9.7)', () => {
+  it('merender satu garis + grid horizontal memakai token tema', () => {
+    const { container } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
+
+    const svg = container.querySelector('svg.recharts-surface')
+    expect(svg).not.toBeNull()
+
+    // Grid horizontal (tanpa vertikal, §9.3) → --color-chart-grid.
+    const grid = container.querySelectorAll('.recharts-cartesian-grid-horizontal line')
+    expect(grid.length).toBeGreaterThan(0)
+    grid.forEach((l) => expect(l.getAttribute('stroke')).toBe('var(--color-chart-grid)'))
+
+    // Garis progres → --color-primary, bukan warna hardcode.
+    const kurva = container.querySelectorAll('path.recharts-line-curve')
+    expect(kurva.length).toBeGreaterThan(0)
+    kurva.forEach((p) => expect(p.getAttribute('stroke')).toBe('var(--color-primary)'))
+  })
+
+  it('connectNulls={false}: sesi tanpa beban jadi gap (subpath terpisah), bukan 0', () => {
+    const { container } = render(<ProgressChart points={DENGAN_GAP} metrik="weight" />)
+
+    const kurva = container.querySelectorAll('path.recharts-line-curve')
+    expect(kurva.length).toBeGreaterThan(0)
+
+    // d3 `line().defined()` memecah path saat null → minimal dua
+    // subpath "M…" pada data [50, null, 62.5]. Bila connectNulls
+    // true (atau null diubah jadi 0) hanya ada satu subpath.
+    const subpath = Array.from(kurva).reduce(
+      (jumlah, p) => jumlah + ((p.getAttribute('d') ?? '').match(/M/g) ?? []).length,
+      0,
+    )
+    expect(subpath).toBeGreaterThanOrEqual(2)
+
+    // Titik null tidak diplot: dot hanya untuk sesi berbeban (2 dari 3).
+    // (Sumbu Y mungkin menyentuh 0 — itu domain Recharts, bukan nilai data.)
+    expect(container.querySelectorAll('.recharts-line-dot').length).toBe(2)
+  })
+})
+
+describe('ProgressChart — sumbu & satuan (§6.8, §9.3)', () => {
+  it('sumbu X memakai tanggal format pendek ("5 Des")', () => {
+    const { container } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
+
+    const tickX = container.querySelectorAll(
+      '.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value',
+    )
+    const label = Array.from(tickX).map((el) => el.textContent)
+    expect(label).toContain('10 Nov')
+    expect(label).toContain('3 Des')
+    expect(label).toContain('5 Des')
+    // Tanpa tahun — muat di 360 px (§6.8).
+    expect(label.join(' ')).not.toContain('2026')
+  })
+
+  it('sumbu Y menyebut satuan metrik (kg / reps)', () => {
+    const { container: w } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
+    const tickW = Array.from(
+      w.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
+    ).map((el) => el.textContent ?? '')
+    expect(tickW.some((t) => t.endsWith(' kg'))).toBe(true)
+    expect(tickW.some((t) => t.endsWith(' reps'))).toBe(false)
+    // Skala rentang data (§6.8 wireframe 50/60/70) — bukan nol:
+    // data 50–62,5 kg tidak perlu sumbu 0–100 yang menjejalkan garis.
+    expect(tickW).not.toContain('0 kg')
+    // Semua label bulat + bersatuan (nice step, bukan 57,3 kg).
+    expect(tickW.every((t) => /^\d+ kg$/.test(t))).toBe(true)
+
+    const { container: r } = render(<ProgressChart points={WEIGHT} metrik="reps" />)
+    const tickR = Array.from(
+      r.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
+    ).map((el) => el.textContent ?? '')
+    expect(tickR.some((t) => t.endsWith(' reps'))).toBe(true)
+    expect(tickR.some((t) => t.endsWith(' kg'))).toBe(false)
+  })
+
+  it('judul kartu menyebut metrik + agregasi; satuan di kanan atas (§9.3)', () => {
+    const { unmount } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
+    expect(screen.getByRole('region', { name: 'Beban tertinggi per sesi' })).toBeTruthy()
+    expect(screen.getByText('kg')).toBeTruthy()
+    unmount()
+
+    render(<ProgressChart points={WEIGHT} metrik="reps" />)
+    expect(screen.getByRole('region', { name: 'Total reps per sesi' })).toBeTruthy()
+    expect(screen.getByText('reps')).toBeTruthy()
+  })
+})
+
+describe('IsiTooltip — tanggal + nilai + satuan (§9.3)', () => {
+  it('aktif → tanggal lengkap, nilai id-ID, dan satuan metrik', () => {
+    render(
+      <IsiTooltip
+        active
+        payload={[{ value: 62.5, payload: { date: '2026-12-05' } }]}
+        metrik="weight"
+      />,
+    )
+    expect(screen.getByText('5 Des 2026')).toBeTruthy()
+    expect(screen.getByText('62,5 kg')).toBeTruthy()
+  })
+
+  it('metrik reps memakai satuan reps', () => {
+    render(
+      <IsiTooltip active payload={[{ value: 40, payload: { date: '2026-12-05' } }]} metrik="reps" />,
+    )
+    expect(screen.getByText('40 reps')).toBeTruthy()
+    expect(screen.queryByText('40 kg')).toBeNull()
+  })
+
+  it('isi memakai token tema (bg-surface/border-line) — bukan putih hardcode (§9.7)', () => {
+    const { container } = render(
+      <IsiTooltip active payload={[{ value: 50, payload: { date: '2026-11-10' } }]} metrik="weight" />,
+    )
+    const isi = container.firstElementChild as HTMLElement
+    expect(isi.className).toContain('bg-surface')
+    expect(isi.className).toContain('border-line')
+    expect(isi.className).toContain('text-ink')
+    expect(isi.className).not.toContain('bg-white')
+  })
+
+  it('tidak aktif / tanpa payload → tidak ada isi', () => {
+    const { container } = render(<IsiTooltip active={false} metrik="weight" />)
+    expect(container.textContent).toBe('')
+    render(<IsiTooltip active payload={[]} metrik="weight" />)
+    expect(screen.queryByText(/Des 2026/)).toBeNull()
+  })
+})
+
+describe('ProgressChart — empty state (§6.8, §9.7)', () => {
+  it('semua titik tanpa beban (bodyweight) → catatan, bukan sumbu kosong', () => {
+    const { container } = render(
+      <ProgressChart
+        points={[titik('2026-12-05', null, 40), titik('2026-12-12', null, 45)]}
+        metrik="weight"
+      />,
+    )
+    expect(screen.getByText('Tidak ada beban eksternal tercatat.')).toBeTruthy()
+    expect(container.querySelector('svg.recharts-surface')).toBeNull()
+    // Ringkasan tetap jujur: — , bukan 0 kg (D19).
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+  })
+
+  it('satu titik → chart tetap tampil + catatan butuh 2 sesi', () => {
+    const { container } = render(
+      <ProgressChart points={[titik('2026-12-05', 62.5, 40)]} metrik="weight" />,
+    )
+    expect(container.querySelector('svg.recharts-surface')).not.toBeNull()
+    expect(screen.getByText('Butuh minimal 2 sesi untuk melihat tren.')).toBeTruthy()
+  })
+
+  it('ringkasan Terakhir/Terbaik terbaca sebagai pasangan dt–dd (§9.3)', () => {
+    // Naik lalu turun: Terakhir (55) ≠ Terbaik (60) — membuktikan
+    // "terakhir" = titik terbaru, bukan maksimum.
+    render(
+      <ProgressChart
+        points={[
+          titik('2026-11-10', 50, 30),
+          titik('2026-12-03', 60, 36),
+          titik('2026-12-12', 55, 40),
+        ]}
+        metrik="weight"
+      />,
+    )
+    expect(nilaiRingkasan('Terakhir')).toBe('55 kg')
+    expect(nilaiRingkasan('Terbaik')).toBe('60 kg')
+  })
+})
+
+/** Ambil `<dd>` yang mengikuti `<dt>` label itu. */
+function nilaiRingkasan(label: string): string | null {
+  const dt = screen.getByText(label)
+  return dt.parentElement?.querySelector('dd')?.textContent ?? null
+}

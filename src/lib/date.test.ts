@@ -15,6 +15,7 @@ import {
   formatDateID,
   formatMonthID,
   formatRentangID,
+  formatTanggalPendek,
   parseLocalDate,
   rentangHariTerakhir,
   todayISO,
@@ -267,6 +268,20 @@ describe('formatRentangID — helper periode Dashboard (§9.2, T3-05)', () => {
   it('timezone negatif (LA) tidak menggeser batas hari', () => {
     denganTZ('America/Los_Angeles', () => {
       expect(formatRentangID('2026-12-13', '2026-12-19')).toBe('13–19 Des 2026')
+    })
+  })
+})
+
+describe('formatTanggalPendek — label sumbu X chart (T3-07)', () => {
+  it('format pendek "5 Des" tanpa tahun (§6.8 — muat di 360 px)', () => {
+    expect(formatTanggalPendek('2026-12-05')).toBe('5 Des')
+    expect(formatTanggalPendek('2026-11-10')).toBe('10 Nov')
+  })
+
+  it('bulan Indonesia (Mei) + timezone negatif tidak menggeser tanggal', () => {
+    expect(formatTanggalPendek('2026-05-10')).toBe('10 Mei')
+    denganTZ('America/Los_Angeles', () => {
+      expect(formatTanggalPendek('2026-12-31')).toBe('31 Des')
     })
   })
 })

@@ -16,6 +16,7 @@
 // ============================================================
 
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
 import { ToastProvider } from '@/components/ui/Toast'
 import { AuthProvider } from '@/hooks/useAuth'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
@@ -24,11 +25,16 @@ import { NotFoundPage } from '@/components/NotFoundPage'
 import { AuthPage } from '@/features/auth/AuthPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { HistoryPage } from '@/features/history/HistoryPage'
-import { ProgressPage } from '@/features/progress/ProgressPage'
+import { ProgressFallback } from '@/features/progress/ProgressFallback'
 import { ProfilePage } from '@/features/profile/ProfilePage'
 import { ExerciseListPage } from '@/features/exercises/ExerciseListPage'
 import { WorkoutEditorPage } from '@/features/workouts/WorkoutEditorPage'
 import { SessionDetailPage } from '@/features/workouts/SessionDetailPage'
+
+// Route Progress di-lazy-load (TECH_SPEC §8.2, §10.1): halaman ini
+// satu-satunya pemakai Recharts, jadi chunk-nya tidak ikut bundle
+// awal (guideline initial JS ≤ ~200 KB gzip, §10).
+const ProgressPage = lazy(() => import('@/features/progress/ProgressPage'))
 
 export default function App() {
   return (
@@ -44,7 +50,14 @@ export default function App() {
                 <Route path="workout" element={<Navigate to="/workout/new" replace />} />
                 <Route path="workout/:id" element={<SessionDetailPage />} />
                 <Route path="history" element={<HistoryPage />} />
-                <Route path="progress" element={<ProgressPage />} />
+                <Route
+                  path="progress"
+                  element={
+                    <Suspense fallback={<ProgressFallback />}>
+                      <ProgressPage />
+                    </Suspense>
+                  }
+                />
                 <Route path="exercises" element={<ExerciseListPage />} />
                 <Route path="profile" element={<ProfilePage />} />
               </Route>
