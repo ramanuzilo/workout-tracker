@@ -49,6 +49,35 @@ export function formatMonthID(iso: string): string {
 }
 
 /**
+ * Dua tanggal ISO → label rentang singkat untuk helper periode
+ * Dashboard (UI_UX_SPEC.md §9.2: "29 Nov–5 Des 2026").
+ *
+ * - hari yang sama: `formatDateID` ("19 Des 2026")
+ * - bulan & tahun sama: "13–19 Des 2026"
+ * - tahun sama: "29 Nov–5 Des 2026"
+ * - tahun beda: "30 Des 2025–2 Jan 2026"
+ *
+ * Pemisah en-dash (–), bukan tanda hubung biasa, agar rentang tidak
+ * terbaca sebagai angka negatif (§9.2 angka `tabular-nums`).
+ */
+export function formatRentangID(from: string, to: string): string {
+  if (from === to) return formatDateID(from)
+
+  const a = parseLocalDate(from)
+  const b = parseLocalDate(to)
+  const bulan = (d: Date) =>
+    new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(d)
+
+  if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
+    return `${a.getDate()}–${b.getDate()} ${bulan(b)} ${b.getFullYear()}`
+  }
+  if (a.getFullYear() === b.getFullYear()) {
+    return `${a.getDate()} ${bulan(a)}–${b.getDate()} ${bulan(b)} ${b.getFullYear()}`
+  }
+  return `${a.getDate()} ${bulan(a)} ${a.getFullYear()}–${b.getDate()} ${bulan(b)} ${b.getFullYear()}`
+}
+
+/**
  * Rentang N hari terakhir termasuk hari ini (preset filter History
  * §6.7: 7/30/90 hari) — `from = today − (N−1)`, `to = today`.
  *

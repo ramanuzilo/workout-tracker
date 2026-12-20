@@ -1,21 +1,346 @@
 // ============================================================
-// EVOLTRA — DashboardPage (UI_UX_SPEC.md §6.2 P02, TECH_SPEC.md §8.1)
+// EVOLTRA — DashboardPage (UI_UX_SPEC.md §6.2 P02, §9.2,
+// TECH_SPEC.md §8.9, backlog T3-05)
 //
-// PLACEHOLDER (T1-16): judul halaman + subtitle sesuai wireframe §6.2.
-// Konten sungguhan (segmented periode, hero volume, kartu ringkasan,
-// workout terakhir) diisi pada task Dashboard di backlog.
+// Tujuan §6.2: menjawab "apa yang sudah saya lakukan?" dan
+// "bagaimana mulai lagi?" dalam sekali pandang — urutan informasi:
+// periode → volume → workout/set → workout terakhir (§6.2).
+//
+// Yang dipegang (acceptance T3-05):
+// - segmented **7 hari / 30 hari / Semua**, default 7 (§8.9);
+//   pola radiogroup + panah kiri/kanan (§12.3) + roving tabindex
+// - helper periode: 7/30 → rentang AKTUAL ("13–19 Des 2026",
+//   §9.2); **'all' → "Sejak workout pertama"** — TANPA rentang
+//   tanggal palsu; pada 'all' tanpa data helper tidak ditampilkan
+// - hero TOTAL VOLUME: `N/A` + helper "Tidak ada beban eksternal
+//   tercatat." bila tanpa external load (jangan `0 kg`, §7.1);
+//   helper "dari N workout" (+ "seluruh riwayat" pada 'all')
+// - Workout/Set: `0` sah dan ditampilkan sebagai `0` (§6.2)
+// - kartu ringkasan TIDAK interaktif; hanya **Lihat semua** →
+//   History yang dapat diklik (acceptance T3-05)
+// - daftar **Workout terakhir**: maks 5 item terbaru DALAM periode
+//   (§9.2 — ganti periode memuat ulang angka DAN daftar); seluruh
+//   kartu → Session Detail; item memakai `HistoryItem` (§9.2
+//   "item sama dengan SessionCard di History, versi ringkas")
+// - states (§6.2 tabel state):
+//   * loading awal → skeleton: blok hero + 2 kartu kecil + 2 kartu
+//     list, gate 300 ms (§11.3 — respons cepat tak berkedip)
+//   * total data 0 (semua periode, termasuk 'all') → empty state
+//     besar "Belum ada workout" + **Mulai Workout Pertama**
+//   * 7/30 kosong tapi ada data lama → banner "Tidak ada workout
+//     dalam {periode} terakhir." + **Tampilkan semua** +
+//     "Lihat semua di History" — BUKAN empty besar
+//   * error → banner + **Coba lagi**; data yang sudah tampil tetap
+//     dipertahankan (§6.2)
+//   * truncated (cap 5.000 §8.4) → banner "Ringkasan memuat 5.000
+//     workout terbaru." — jangan menyajikan angka seolah menyeluruh
+//
+// Keputusan (dicatat di backlog T3-05):
+// - Daftar memakai `useHistory` (rentang periode aktif, limit 5);
+//   guard stale memakai pola ref-tag HistoryPage: `useAsync`
+//   mempertahankan data lama saat refetch, jadi item periode lama
+//   disembunyikan sampai data periode BARU tiba — tidak pernah
+//   disajikan sebagai data periode baru.
+// - Skeleton memakai `useSkeletonVisible` (gate 300 ms) sehingga
+//   ganti periode yang cepat tidak menampilkan skeleton sama sekali.
 // ============================================================
 
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Banner } from '@/components/ui/Banner'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Skeleton, SkeletonList, useSkeletonVisible } from '@/components/ui/Skeleton'
+import { HAL_SUMMARY, MAKS_HALAMAN } from '@/features/dashboard/api'
+import { useHistory } from '@/hooks/useHistory'
+import { useDashboard } from '@/hooks/useDashboard'
+import { formatNumberID } from '@/lib/calculations'
+import { formatRentangID, rentangHariTerakhir } from '@/lib/date'
+import type { ListSessionsResult } from '@/features/history/api'
+import type { DashboardPeriod } from '@/types/domain'
+import { HistoryItem } from '@/features/history/components/HistoryItem'
+import { SummaryCard } from './components/SummaryCard'
+
+/** Jumlah item "Workout terakhir" — §8.9 (daftar 5 sesi terakhir). */
+const DAFTAR_LIMIT = 5
+
+/** Urutan segmented §6.2 — default 7 hari (§8.9). */
+const PERIODE: DashboardPeriod[] = [7, 30, 'all']
+
+const LABEL_PERIODE: Record<DashboardPeriod, string> = {
+  7: '7 hari',
+  30: '30 hari',
+  all: 'Semua',
+}
+
+/** Ikon barbel untuk empty state besar (§6.2 state — "ikon barbel"). */
+const IKON_BARBEL = (
+  <svg
+    aria-hidden="true"
+    className="h-10 w-10"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M2.5 9.5v5M5.5 6.5v11M18.5 6.5v11M21.5 9.5v5M5.5 12h13" />
+  </svg>
+)
+
+/** Segmen aktif = surface + shadow (pola AuthPage §6.1). */
+function kelasSegmen(aktif: boolean): string {
+  return [
+    'min-h-touch rounded-control px-3 text-sm font-medium transition-colors',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
+    aktif ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
+  ].join(' ')
+}
+
 export function DashboardPage() {
+  const navigate = useNavigate()
+  const [periode, setPeriode] = useState<DashboardPeriod>(7)
+
+  const ringkasan = useDashboard(periode)
+
+  // Daftar "Workout terakhir": 5 terbaru dalam periode aktif —
+  // §9.2: ganti periode memuat ulang angka DAN daftar. Primitif
+  // (string ISO) sebagai dependensi → tanpa refetch percuma.
+  const rentang = periode === 'all' ? null : rentangHariTerakhir(periode)
+  const daftar = useHistory({ ...(rentang ?? {}), limit: DAFTAR_LIMIT, offset: 0 })
+
+  // Guard daftar (pola ref-tag HistoryPage): `useAsync` sengaja
+  // mempertahankan data lama saat refetch (anti-kedip) — untuk
+  // pergantian periode itu menyesatkan, jadi data di-tag dengan
+  // periode saat tiba; item periode LAMA disembunyikan sampai data
+  // periode baru datang (acceptance: tidak menampilkan data periode
+  // lama sebagai data baru).
+  const dataTag = useRef<ListSessionsResult | null>(null)
+  const [periodeDaftar, setPeriodeDaftar] = useState<DashboardPeriod>(periode)
+  useEffect(() => {
+    if (daftar.data && dataTag.current !== daftar.data) {
+      dataTag.current = daftar.data
+      setPeriodeDaftar(periode)
+    }
+  }, [daftar.data, periode])
+
+  const items = periodeDaftar === periode ? (daftar.data?.items ?? []) : []
+  const data = ringkasan.data
+
+  const memuatAwal = data === null && ringkasan.loading
+  const skeletonAwal = useSkeletonVisible(memuatAwal)
+  const error = ringkasan.error ?? daftar.error
+  const refetchSemua = () => {
+    ringkasan.refetch()
+    daftar.refetch()
+  }
+
+  // Empty besar = TIDAK ada data sama sekali (§6.2 — berlaku untuk
+  // semua periode, termasuk 'all' tanpa banner "periode kosong").
+  const kosongTotal = data !== null && !data.hasAnyData
+  // Banner periode kosong HANYA 7/30 (§6.2): 'all' mencakup
+  // seluruh riwayat sehingga selalu sinkron dengan total data.
+  const kosongPeriode =
+    data !== null && data.hasAnyData && !data.hasDataInPeriod && periode !== 'all'
+  const memuatDaftar = daftar.loading && items.length === 0
+
+  const refSegmen = useRef<Array<HTMLButtonElement | null>>([null, null, null])
+
+  // Helper periode (§9.2): 7/30 → rentang aktual agar tidak
+  // ambigu; 'all' → cakupan eksplisit, JANGAN rentang tanggal
+  // palsu (acceptance T3-05); 'all' tanpa data → tidak ditampilkan.
+  const keterangan = data
+    ? periode === 'all'
+      ? data.hasAnyData
+        ? 'Sejak workout pertama'
+        : null
+      : formatRentangID(rentang!.from, rentang!.to)
+    : null
+
+  // Panah kiri/kanan/atas/bawah memilih segmen (§12.3 segmented),
+  // memutar ujung, dan memindahkan fokus — pola radiogroup AuthPage.
+  function padaPanah(event: KeyboardEvent<HTMLButtonElement>, indeks: number) {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      return
+    }
+    event.preventDefault()
+    const maju = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+    const target = (indeks + (maju ? 1 : PERIODE.length - 1)) % PERIODE.length
+    setPeriode(PERIODE[target])
+    refSegmen.current[target]?.focus()
+  }
+
   return (
     <>
       <header className="mb-4">
         <h1 className="text-xl font-bold text-ink">Dashboard</h1>
         <p className="text-sm text-ink-muted">Ringkasan latihan Anda</p>
+
+        {/* Segmented periode (§6.2): default 7; roving tabindex —
+            hanya segmen aktif berhenti di urutan Tab. */}
+        <div
+          role="radiogroup"
+          aria-label="Periode ringkasan"
+          className="mt-3 inline-flex gap-1 rounded-control border border-line bg-bg p-1"
+        >
+          {PERIODE.map((p, i) => (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={periode === p}
+              tabIndex={periode === p ? 0 : -1}
+              ref={(el) => {
+                refSegmen.current[i] = el
+              }}
+              onClick={() => setPeriode(p)}
+              onKeyDown={(e) => padaPanah(e, i)}
+              className={kelasSegmen(periode === p)}
+            >
+              {LABEL_PERIODE[p]}
+            </button>
+          ))}
+        </div>
+
+        {keterangan && (
+          <p className="mt-1.5 text-sm text-ink-muted">{keterangan}</p>
+        )}
       </header>
 
-      {/* TODO: konten Dashboard (§6.2) — periode, total volume, kartu
-          ringkasan, dan daftar workout terakhir. */}
+      {/* Error memuat (§6.2): banner pesan ramah + Coba lagi; data
+          yang sudah tampil tetap dipertahankan di bawahnya. */}
+      {error && (
+        <div className="mb-4">
+          <Banner action={{ label: 'Coba lagi', onClick: refetchSemua }}>
+            {error.userMessage}
+          </Banner>
+        </div>
+      )}
+
+      {/* Loading awal / ganti periode: skeleton bentuk final
+          (hero + 2 kartu kecil + 2 kartu list), gate 300 ms §11.3. */}
+      {skeletonAwal ? (
+        <div aria-hidden="true" className="space-y-3">
+          <Skeleton className="h-24 rounded-card" />
+          <div className="grid grid-cols-2 gap-3">
+            <Skeleton className="h-20 rounded-card" />
+            <Skeleton className="h-20 rounded-card" />
+          </div>
+          <Skeleton className="h-24 rounded-card" />
+          <Skeleton className="h-24 rounded-card" />
+        </div>
+      ) : data ? (
+        <>
+          {/* Cap 5.000 (§8.4): jelaskan batasnya — jangan diam-diam
+              memotong data atau menyajikan angka seolah menyeluruh. */}
+          {data.truncated && (
+            <div className="mb-4">
+              <Banner variant="info">
+                Ringkasan memuat {formatNumberID(HAL_SUMMARY * MAKS_HALAMAN)}{' '}
+                workout terbaru.
+              </Banner>
+            </div>
+          )}
+
+          {kosongTotal ? (
+            /* Empty besar (§6.2): belum ada workout sama sekali. */
+            <EmptyState
+              title="Belum ada workout"
+              description="Catat latihan pertama Anda untuk melihat ringkasan dan progres."
+              icon={IKON_BARBEL}
+              action={{
+                label: 'Mulai Workout Pertama',
+                onClick: () => navigate('/workout/new'),
+              }}
+            />
+          ) : (
+            <>
+              {/* Kartu ringkasan — TIDAK interaktif (§6.2); mobile:
+                  hero penuh + 2 kolom, desktop 3 sejajar dgn volume
+                  lebih lebar (§9.2). */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+                <SummaryCard
+                  hero
+                  className="col-span-2 sm:col-span-1"
+                  label="TOTAL VOLUME"
+                  value={
+                    data.volume === null
+                      ? 'N/A'
+                      : `${formatNumberID(data.volume)} kg`
+                  }
+                  helper={
+                    data.volume === null
+                      ? 'Tidak ada beban eksternal tercatat.'
+                      : `dari ${formatNumberID(data.sessionCount)} workout${
+                          periode === 'all' ? ' · seluruh riwayat' : ''
+                        }`
+                  }
+                />
+                <SummaryCard
+                  label="Workout"
+                  value={formatNumberID(data.sessionCount)}
+                />
+                <SummaryCard label="Set" value={formatNumberID(data.setCount)} />
+              </div>
+
+              {kosongPeriode ? (
+                /* Banner periode kosong (§6.2): 7/30 kosong tapi ada
+                   data lama — BUKAN empty besar. */
+                <div className="mt-4">
+                  <Banner
+                    variant="info"
+                    action={{
+                      label: 'Tampilkan semua',
+                      onClick: () => setPeriode('all'),
+                    }}
+                  >
+                    <span>
+                      Tidak ada workout dalam {LABEL_PERIODE[periode]} terakhir.
+                    </span>{' '}
+                    <Link
+                      to="/history"
+                      className="font-medium text-primary underline underline-offset-2"
+                    >
+                      Lihat semua di History
+                    </Link>
+                  </Banner>
+                </div>
+              ) : (
+                /* Workout terakhir (§6.2): maks 5, urut terbaru,
+                   seluruh kartu → Session Detail. */
+                <section aria-label="Workout terakhir" className="mt-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-semibold tracking-wide text-ink-muted">
+                      Workout terakhir
+                    </h2>
+                    <Link
+                      to="/history"
+                      className="shrink-0 text-sm font-medium text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      Lihat semua <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+
+                  {items.length > 0 ? (
+                    <ul className="space-y-3">
+                      {items.slice(0, DAFTAR_LIMIT).map((s) => (
+                        <HistoryItem key={s.id} session={s} />
+                      ))}
+                    </ul>
+                  ) : memuatDaftar ? (
+                    <SkeletonList loading={memuatDaftar} count={2} />
+                  ) : null}
+                </section>
+              )}
+            </>
+          )}
+        </>
+      ) : null}
     </>
   )
 }

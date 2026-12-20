@@ -14,6 +14,7 @@ import {
   defaultSessionName,
   formatDateID,
   formatMonthID,
+  formatRentangID,
   parseLocalDate,
   rentangHariTerakhir,
   todayISO,
@@ -238,6 +239,34 @@ describe('defaultSessionName — nama default mengikuti tanggal (§7.4)', () => 
   it('timezone negatif (LA) tidak mengubah nama', () => {
     denganTZ('America/Los_Angeles', () => {
       expect(defaultSessionName('2026-12-31')).toBe('Workout 31 Des 2026')
+    })
+  })
+})
+
+describe('formatRentangID — helper periode Dashboard (§9.2, T3-05)', () => {
+  it('bulan & tahun sama: "13–19 Des 2026"', () => {
+    expect(formatRentangID('2026-12-13', '2026-12-19')).toBe('13–19 Des 2026')
+  })
+
+  it('tahun sama, bulan beda: "29 Nov–5 Des 2026" ( tahun hanya di akhir)', () => {
+    expect(formatRentangID('2026-11-29', '2026-12-05')).toBe('29 Nov–5 Des 2026')
+  })
+
+  it('tahun beda: "30 Des 2025–2 Jan 2026" (kedua ujung bertahun)', () => {
+    expect(formatRentangID('2025-12-30', '2026-01-02')).toBe('30 Des 2025–2 Jan 2026')
+  })
+
+  it('from === to: format tanggal tunggal, bukan "19–19"', () => {
+    expect(formatRentangID('2026-12-19', '2026-12-19')).toBe('19 Des 2026')
+  })
+
+  it('bulan Indonesia (Mei) memakai nama lokal', () => {
+    expect(formatRentangID('2026-05-01', '2026-05-31')).toBe('1–31 Mei 2026')
+  })
+
+  it('timezone negatif (LA) tidak menggeser batas hari', () => {
+    denganTZ('America/Los_Angeles', () => {
+      expect(formatRentangID('2026-12-13', '2026-12-19')).toBe('13–19 Des 2026')
     })
   })
 })
