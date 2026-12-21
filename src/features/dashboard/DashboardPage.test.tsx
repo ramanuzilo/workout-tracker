@@ -162,12 +162,14 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     expect(sebelum(workout, daftar)).toBe(true)
   })
 
-  it('kartu: TOTAL VOLUME 3.240 kg + "dari 4 workout", Workout 4, Set 38', () => {
+  it('kartu: TOTAL VOLUME 3.240 kg tanpa helper "dari N workout" (revisi user), Workout 4, Set 38', () => {
     renderDashboard()
 
     expect(screen.getByText('TOTAL VOLUME')).toBeTruthy()
     expect(screen.getByText('3.240 kg')).toBeTruthy()
-    expect(screen.getByText('dari 4 workout')).toBeTruthy()
+    // Helper "dari N workout" dihapus — jumlah workout ada di kartu
+    // "Workout" (revisi user 21 Des 2026).
+    expect(screen.queryByText(/dari \d+ workout/)).toBeNull()
     expect(screen.getByText('Workout', { selector: 'p' }).parentElement?.textContent).toContain('4')
     expect(screen.getByText('Set', { selector: 'p' }).parentElement?.textContent).toContain('38')
   })
@@ -242,7 +244,8 @@ describe('DashboardPage — helper periode (T3-05)', () => {
     expect(h.useHistory).toHaveBeenLastCalledWith({ limit: 5, offset: 0 })
     expect(screen.getByText('Sejak workout pertama')).toBeTruthy()
     expect(screen.getByText('9.999 kg')).toBeTruthy()
-    expect(screen.getByText('dari 40 workout · seluruh riwayat')).toBeTruthy()
+    // Helper "dari 40 workout · seluruh riwayat" dihapus (revisi user).
+    expect(screen.queryByText(/dari \d+ workout/)).toBeNull()
     // Rentang tanggal palsu tidak ada (AC).
     expect(screen.queryByText(/\d+–\d+ \w+ \d{4}/)).toBeNull()
   })

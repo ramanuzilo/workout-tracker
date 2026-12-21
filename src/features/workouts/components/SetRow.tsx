@@ -105,7 +105,10 @@ export interface SetRowProps {
 
 const KELAS_FIELD = [
   'box-border w-full min-h-touch rounded-control border border-line bg-surface px-2 py-1.5',
-  'text-center text-base text-ink placeholder:text-ink-muted',
+  // Placeholder harus terbaca sebagai contoh, BUKAN teks normal:
+  // ink-muted hampir sama gelapnya dengan text (light #353b34 vs
+  // #20231f) → pakai token `ink-faint` khusus placeholder.
+  'text-center text-base text-ink placeholder:text-ink-faint',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
   'aria-[invalid=true]:border-danger',
 ].join(' ')

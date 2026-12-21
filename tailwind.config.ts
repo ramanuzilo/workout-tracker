@@ -31,6 +31,7 @@ export default {
         'line-strong': 'var(--color-border-strong)',
         ink: 'var(--color-text)',
         'ink-muted': 'var(--color-text-muted)',
+        'ink-faint': 'var(--color-text-faint)',
         primary: 'var(--color-primary)',
         'on-primary': 'var(--color-on-primary)',
         'primary-hover': 'var(--color-primary-hover)',

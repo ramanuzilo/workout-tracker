@@ -94,8 +94,13 @@ function kelasSegmen(aktif: boolean): string {
   ].join(' ')
 }
 
+// Tinggi trigger Exercise = tinggi TOTAL filter metrik di sebelahnya
+// (border 2 + p-1 8 + tombol min-h-touch 44 = 54 px) — revisi user
+// 21 Des 2026 ("kotak Exercise lebih besar dari filter Weight/Reps").
+// `min-h-[54px]` tanpa py: konten 2 baris (nama 24 + kategori 20)
+// tetap muat & tinggi selalu 54 px (box-border).
 const KELAS_TOMBOL = [
-  'flex w-full items-center gap-3 rounded-control border border-line bg-surface px-3 py-2.5',
+  'flex w-full min-h-[54px] items-center gap-3 rounded-control border border-line bg-surface px-3',
   'text-left transition-colors hover:bg-primary-soft',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
 ].join(' ')

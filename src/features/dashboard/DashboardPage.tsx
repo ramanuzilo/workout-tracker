@@ -14,7 +14,8 @@
 //   tanggal palsu; pada 'all' tanpa data helper tidak ditampilkan
 // - hero TOTAL VOLUME: `N/A` + helper "Tidak ada beban eksternal
 //   tercatat." bila tanpa external load (jangan `0 kg`, §7.1);
-//   helper "dari N workout" (+ "seluruh riwayat" pada 'all')
+//   tanpa helper "dari N workout" (revisi user 21 Des 2026 —
+//   jumlah workout sudah ada di kartu "Workout")
 // - Workout/Set: `0` sah dan ditampilkan sebagai `0` (§6.2)
 // - kartu ringkasan TIDAK interaktif; hanya **Lihat semua** →
 //   History yang dapat diklik (acceptance T3-05)
@@ -295,12 +296,15 @@ export function DashboardPage() {
                       ? 'N/A'
                       : `${formatNumberID(data.volume)} kg`
                   }
+                  // Revisi user (21 Des 2026): helper "dari N workout"
+                  // diHAPUS — jumlah workout sudah ada di kartu "Workout"
+                  // di sebelahnya (duplikat), dan kartu jadi compact
+                  // (tinggi menyamai kartu kecil). Helper null tetap
+                  // wajib (§7.1: N/A ≠ 0 kg).
                   helper={
                     data.volume === null
                       ? 'Tidak ada beban eksternal tercatat.'
-                      : `dari ${formatNumberID(data.sessionCount)} workout${
-                          periode === 'all' ? ' · seluruh riwayat' : ''
-                        }`
+                      : undefined
                   }
                 />
                 <SummaryCard

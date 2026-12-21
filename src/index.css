@@ -18,6 +18,10 @@
   --color-border-strong: #7a7a72;
   --color-text: #20231f;
   --color-text-muted: #353b34;
+  /* Abu placeholder (revisi user 21 Des 2026): sengaja jauh lebih
+     terang dari text-muted agar input example tidak terbaca seperti
+     teks normal. Dipakai `placeholder:` (SetRow reps/beban). */
+  --color-text-faint: #8d918a;
   --color-primary: #353b34;
   --color-on-primary: #ffffff;
   --color-primary-hover: #20231f;
@@ -43,6 +47,8 @@
   --color-border-strong: #75856b;
   --color-text: #ecefe7;
   --color-text-muted: #b7beaf;
+  /* Placeholder gelap — versi redup text-muted (hue sama). */
+  --color-text-faint: #7f877a;
   --color-primary: #c9dcb4;
   --color-on-primary: #1a1f17;
   --color-primary-hover: #dbe9cb;

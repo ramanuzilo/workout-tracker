@@ -87,15 +87,17 @@ export function ConfirmDialog({
     >
       <p className="leading-relaxed text-ink-muted">{message}</p>
 
-      {/* `sm:flex-wrap`: dengan 3 aksi (O05 + Simpan, §6.11) baris
-          tidak memaksa label tombol pecah dua baris. */}
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+      {/* Satu baris penuh, tiap tombol `flex-1` (revisi user 21 Des
+          2026): "berikan ukuran setiap tombol sesuai kotak alert &
+          buat hanya satu baris" — berlaku untuk O03/O04 (2 tombol)
+          dan O05 (3 tombol) di semua lebar layar; tanpa wrap. */}
+      <div className="mt-4 flex flex-row gap-2">
         <Button
           ref={cancelRef}
           variant="secondary"
           onClick={onCancel}
           disabled={processing}
-          className="w-full sm:w-auto"
+          className="min-w-0 flex-1"
         >
           {cancelLabel}
         </Button>
@@ -108,7 +110,7 @@ export function ConfirmDialog({
           // tidak terlempar ke body (Button menahan klik saat loading).
           disabled={!armed}
           loading={processing}
-          className="w-full sm:w-auto"
+          className="min-w-0 flex-1"
         >
           {processing ? processingLabel : confirmLabel}
         </Button>
@@ -117,7 +119,7 @@ export function ConfirmDialog({
             variant="primary"
             onClick={tertiaryAction.onClick}
             disabled={processing}
-            className="w-full sm:w-auto"
+            className="min-w-0 flex-1"
           >
             {tertiaryAction.label}
           </Button>
