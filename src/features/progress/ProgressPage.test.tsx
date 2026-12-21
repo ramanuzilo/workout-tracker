@@ -305,6 +305,51 @@ describe('ProgressPage — empty state & error (§6.8 state 2–3, §11.8)', () 
     expect(screen.getByRole('button', { name: 'Exercise Bench Press' })).toBeTruthy()
     expect(document.querySelector('svg.recharts-surface')).not.toBeNull()
   })
+
+  it('Coba lagi → banner TETAP tampil selama retry + tombol loading (§11.9, T3-08)', async () => {
+    const user = userEvent.setup()
+    const refetch = vi.fn()
+    progresPerId = {
+      [BENCH.id]: stateProgres(TIGA, {
+        error: new AppError('network', 'Gagal memuat progres.'),
+        refetch,
+      }),
+    }
+
+    // Pohon BARU tiap render ulang — elemen identik di-bail-out React.
+    const buatPohon = () => (
+      <MemoryRouter initialEntries={['/progress']}>
+        <Routes>
+          <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/workout/new" element={<div>EDITOR_WORKOUT_BARU</div>} />
+        </Routes>
+      </MemoryRouter>
+    )
+    const { rerender } = render(buatPohon())
+    await pilihExercise(user, 'Bench Press')
+
+    const banner = screen.getByRole('alert')
+    expect(banner.textContent).toContain('Gagal memuat progres.')
+
+    await user.click(within(banner).getByRole('button', { name: 'Coba lagi' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+
+    // useAsync masuk loading dan menghapus error — banner menahan
+    // pesan lama dengan tombol loading, bukan menghilang (§11.9).
+    progresPerId = { [BENCH.id]: stateProgres(null) }
+    rerender(buatPohon())
+
+    expect(screen.getByRole('alert').textContent).toContain('Gagal memuat progres.')
+    expect(screen.getByRole('button', { name: 'Coba lagi' }).getAttribute('aria-busy')).toBe(
+      'true',
+    )
+
+    // Retry sukses → banner hilang, chart & ringkasan tampil.
+    progresPerId = { [BENCH.id]: stateProgres(TIGA) }
+    rerender(buatPohon())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Beban tertinggi per sesi' })).toBeTruthy()
+  })
 })
 
 describe('ProgressPage — tabel alternatif (§9.6)', () => {

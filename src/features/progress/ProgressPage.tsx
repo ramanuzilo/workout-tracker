@@ -25,14 +25,17 @@
 // - loading → skeleton bentuk final (selector/chart/ringkasan),
 //   gate 300 ms (§11.3) — tanpa angka 0 palsu (§9.7)
 // - error → SATU banner + **Coba lagi**; pilihan exercise dan data
-//   yang sudah tampil tetap dipertahankan (§6.8, §11.8)
+//   yang sudah tampil tetap dipertahankan (§6.8, §11.8); banner
+//   bertahan selama retry + tombol loading (§11.9, T3-08)
 //
-// Keputusan (dicatat di backlog T3-07):
+// Keputusan (dicatat di backlog T3-07 + T3-08):
 // - Segmented metrik dirender HANYA setelah exercise dipilih —
 //   sebelum itu tidak ada metrik untuk dipilih (§9.3 urutan 1→2).
 // - Metrik Weight pada exercise bodyweight → chart diganti catatan
 //   "Tidak ada beban eksternal tercatat." (bukan sumbu kosong,
 //   §9.7); ringkasan menampilkan `—` dan tabel tetap tersedia.
+// - T3-08: banner error memakai `useBannerRetry(exercise.id)` —
+//   pesan gugur saat pengguna berganti exercise (konteks baru).
 // ============================================================
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -42,6 +45,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton, useSkeletonVisible } from '@/components/ui/Skeleton'
 import { LABEL_KATEGORI } from '@/features/exercises/labels'
 import { ExercisePicker } from '@/features/workouts/components/ExercisePicker'
+import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useProgress } from '@/hooks/useProgress'
 import { formatDateID } from '@/lib/date'
 import type { Exercise, ProgressPoint } from '@/types/domain'
@@ -188,7 +192,10 @@ export function ProgressPage() {
   // stale useProgress), jadi `points === null` = sedang memuat.
   const sedangMemuat = exercise !== null && points === null && progres.loading
   const skeleton = useSkeletonVisible(sedangMemuat)
-  const error = progres.error
+  // Banner menahan pesan error terakhir selama retry berjalan (§11.9,
+  // T3-08); pesan lama gugur saat pengguna berganti exercise
+  // (konteks fetch baru — §11.8).
+  const errBanner = useBannerRetry(progres, exercise?.id ?? null)
 
   const refSegmen = useRef<Array<HTMLButtonElement | null>>([null, null])
 
@@ -211,11 +218,18 @@ export function ProgressPage() {
       </header>
 
       {/* Error (§6.8): satu banner + Coba lagi; pilihan exercise
-          dan data yang sudah tampil tetap dipertahankan. */}
-      {error && (
+          dan data yang sudah tampil tetap dipertahankan. Pesan
+          bertahan selama retry + tombol loading (§11.9, T3-08). */}
+      {errBanner.error && (
         <div className="mb-4">
-          <Banner action={{ label: 'Coba lagi', onClick: progres.refetch }}>
-            {error.userMessage}
+          <Banner
+            action={{
+              label: 'Coba lagi',
+              onClick: errBanner.retry,
+              loading: errBanner.loading,
+            }}
+          >
+            {errBanner.error.userMessage}
           </Banner>
         </div>
       )}

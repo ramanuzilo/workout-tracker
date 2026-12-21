@@ -367,6 +367,100 @@ describe('DashboardPage — state kosong, banner & error (T3-05)', () => {
     expect(document.querySelector('.animate-pulse')).not.toBeNull()
     expect(document.querySelector('[aria-hidden="true"].animate-pulse')).not.toBeNull()
   })
+
+  it('ringkasan sukses + daftar gagal → angka tetap + banner Coba lagi di area daftar (§11.8, T3-08)', () => {
+    const refetchDaftar = vi.fn()
+    h.useDashboard.mockReturnValue(stateRingkasan(ringkasan()))
+    h.useHistory.mockReturnValue(
+      stateList(null, {
+        loading: false,
+        error: new AppError('network', 'Koneksi bermasalah.'),
+        refetch: refetchDaftar,
+      }),
+    )
+
+    renderDashboard()
+
+    // Data yang ada TETAP tampil (angka ringkasan sukses) — §11.8
+    // baris 1: "tampilkan data yang ada + banner error di bawah/
+    // atas daftar".
+    expect(screen.getByText('3.240 kg')).toBeTruthy()
+
+    // Banner ATAS khusus ringkasan → tidak ada; kegagalan daftar
+    // tampil sebagai banner di area "Workout terakhir" saja.
+    const banner = screen.getByRole('alert')
+    expect(banner.textContent).toContain('Koneksi bermasalah.')
+    const section = screen.getByRole('region', { name: 'Workout terakhir' })
+    expect(section.contains(banner)).toBe(true)
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Coba lagi' }))
+    expect(refetchDaftar).toHaveBeenCalledTimes(1)
+  })
+
+  it('Coba lagi ringkasan → banner TETAP tampil selama retry + tombol loading (§11.9, T3-08)', () => {
+    const refetch = vi.fn()
+    h.useDashboard.mockReturnValue(
+      stateRingkasan(null, {
+        loading: false,
+        error: new AppError('network', 'Koneksi bermasalah.'),
+        refetch,
+      }),
+    )
+    h.useHistory.mockReturnValue(stateList(null, { loading: false }))
+
+    // Pohon BARU tiap render ulang — elemen identik di-bail-out React.
+    const buatPohon = () => (
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/history" element={<div>HALAMAN_HISTORY</div>} />
+          <Route path="/workout/new" element={<div>EDITOR_WORKOUT_BARU</div>} />
+          <Route path="/workout/:id" element={<DetailDummy />} />
+        </Routes>
+      </MemoryRouter>
+    )
+    const { rerender } = render(buatPohon())
+    expect(screen.getByRole('alert').textContent).toContain('Koneksi bermasalah.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+
+    // useAsync masuk loading dan menghapus error — banner menahan
+    // pesan lama dengan tombol loading, bukan menghilang (§11.9).
+    h.useDashboard.mockReturnValue(stateRingkasan(null, { loading: true }))
+    rerender(buatPohon())
+
+    expect(screen.getByRole('alert').textContent).toContain('Koneksi bermasalah.')
+    expect(screen.getByRole('button', { name: 'Coba lagi' }).getAttribute('aria-busy')).toBe(
+      'true',
+    )
+
+    // Retry sukses → banner hilang, angka tampil.
+    h.useDashboard.mockReturnValue(stateRingkasan(ringkasan()))
+    rerender(buatPohon())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('3.240 kg')).toBeTruthy()
+  })
+
+  it('ringkasan tiba lebih dulu → skeleton daftar gate 300 ms (§11.3, T3-08)', () => {
+    vi.useFakeTimers()
+    h.useDashboard.mockReturnValue(stateRingkasan(ringkasan()))
+    h.useHistory.mockReturnValue(stateList(null)) // daftar masih loading
+
+    renderDashboard()
+
+    // Angka langsung tampil; skeleton daftar belum sebelum 300 ms
+    // (respons cepat tidak berkedip — keputusan T3-05 yang kini
+    // berlaku juga untuk skeleton daftar).
+    expect(screen.getByText('3.240 kg')).toBeTruthy()
+    expect(document.querySelector('.animate-pulse')).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+    expect(document.querySelector('.animate-pulse')).not.toBeNull()
+    vi.useRealTimers()
+  })
 })
 
 describe('DashboardPage — keyboard & pergantian periode (T3-05)', () => {

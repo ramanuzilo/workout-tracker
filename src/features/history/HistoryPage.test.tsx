@@ -10,7 +10,7 @@
 // (T3-01/T3-03); perilaku item ada di `HistoryItem` lewat test ini.
 // ============================================================
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -277,19 +277,64 @@ describe('HistoryPage — state kosong & error (T3-02)', () => {
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 
+  it('Coba lagi → banner TETAP tampil selama retry + tombol loading (§11.9, T3-08)', () => {
+    const refetch = vi.fn()
+    h.useHistory.mockReturnValue(
+      state({
+        loading: false,
+        error: new AppError('network', 'Koneksi bermasalah.'),
+        refetch,
+      }),
+    )
+
+    // Pohon BARU tiap render ulang — elemen identik di-bail-out React
+    // (props sama) sehingga DOM tidak ikut diperbarui.
+    const buatPohon = () => (
+      <MemoryRouter initialEntries={['/history']}>
+        <Routes>
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/workout/new" element={<div>EDITOR_WORKOUT_BARU</div>} />
+        </Routes>
+      </MemoryRouter>
+    )
+    const { rerender } = render(buatPohon())
+    expect(screen.getByRole('alert').textContent).toContain('Koneksi bermasalah.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+
+    // useAsync masuk loading dan menghapus error — banner wajib
+    // menahan pesan lama dengan tombol loading, bukan menghilang
+    // (§11.9: "tombol berubah menjadi loading, bukan menghilang").
+    h.useHistory.mockReturnValue(state({ loading: true }))
+    rerender(buatPohon())
+
+    expect(screen.getByRole('alert').textContent).toContain('Koneksi bermasalah.')
+    expect(screen.getByRole('button', { name: 'Coba lagi' }).getAttribute('aria-busy')).toBe(
+      'true',
+    )
+
+    // Retry sukses → banner hilang dan daftar tampil.
+    h.useHistory.mockReturnValue(state({ data: HAL1, loading: false }))
+    rerender(buatPohon())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Push Day')).toBeTruthy()
+  })
+
   it('gagal memuat lebih banyak: data lama tetap + "Gagal memuat. Coba lagi." di bawah daftar', async () => {
     const user = userEvent.setup()
     const refetch = vi.fn()
     // Data IDENTIK di kedua offset (useAsync mempertahankan data lama
-    // saat error) → daftar tidak boleh tersentuh.
+    // saat error) → daftar tidak boleh tersentuh. Error dibuat SEKALI
+    // di luar mock: identitasnya wajib stabil antar render seperti
+    // `useAsync` (state React) — membuat `new AppError` tiap panggilan
+    // memicu efek `[state.error]` di useBannerRetry tanpa henti (T3-08).
+    const errLebih = new AppError('network', 'Koneksi bermasalah.')
     h.useHistory.mockImplementation((opts?: { offset?: number }) =>
       state({
         data: HAL1,
         loading: false,
-        error:
-          (opts?.offset ?? 0) === 0
-            ? null
-            : new AppError('network', 'Koneksi bermasalah.'),
+        error: (opts?.offset ?? 0) === 0 ? null : errLebih,
         refetch,
       }),
     )
@@ -527,14 +572,30 @@ describe('HistoryPage — filter tanggal (T3-03)', () => {
     })
   })
 
-  it('loading awal → skeleton filter (bukan chip) + tidak ada panel kustom', () => {
+  it('loading awal → gate 300 ms: chip nyata dulu, lalu skeleton filter (§11.3, T3-08)', () => {
+    vi.useFakeTimers()
     h.useHistory.mockReturnValue(state({ loading: true }))
 
     renderHalaman()
 
-    expect(screen.queryByRole('button', { name: '7 hari' })).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Filter tanggal' })).toBeNull()
+    // Sebelum 300 ms: chip filter tampil nyata — respons cepat tidak
+    // berkedip ke skeleton; panel kustom tertutup; tanpa empty.
+    expect(screen.getByRole('button', { name: '7 hari' })).toBeTruthy()
+    expect(document.querySelector('.animate-pulse')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Terapkan' })).toBeNull()
     expect(screen.queryByText('Belum ada riwayat')).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+
+    // Sesudah gate: skeleton filter menggantikan chip (§11.3).
+    expect(screen.queryByRole('button', { name: '7 hari' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Filter tanggal' })).toBeNull()
+    expect(document.querySelector('.animate-pulse')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Terapkan' })).toBeNull()
+    expect(screen.queryByText('Belum ada riwayat')).toBeNull()
+
+    vi.useRealTimers()
   })
 })

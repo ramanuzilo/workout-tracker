@@ -31,18 +31,26 @@
 //     dalam {periode} terakhir." + **Tampilkan semua** +
 //     "Lihat semua di History" — BUKAN empty besar
 //   * error → banner + **Coba lagi**; data yang sudah tampil tetap
-//     dipertahankan (§6.2)
+//     dipertahankan (§6.2); Coba lagi TIDAK menghilang saat retry —
+//     tombol menampilkan spinner (§11.9, T3-08)
+//   * gagal memuat DAFTAR (ringkasan sukses) → banner error di area
+//     "Workout terakhir" dengan Coba lagi, angka tetap tampil
+//     (§11.8 baris 1 — T3-08); tidak digabung ke banner atas agar
+//     pesan tidak muncul dua kali
 //   * truncated (cap 5.000 §8.4) → banner "Ringkasan memuat 5.000
 //     workout terbaru." — jangan menyajikan angka seolah menyeluruh
 //
-// Keputusan (dicatat di backlog T3-05):
+// Keputusan (dicatat di backlog T3-05 + T3-08):
 // - Daftar memakai `useHistory` (rentang periode aktif, limit 5);
 //   guard stale memakai pola ref-tag HistoryPage: `useAsync`
 //   mempertahankan data lama saat refetch, jadi item periode lama
 //   disembunyikan sampai data periode BARU tiba — tidak pernah
 //   disajikan sebagai data periode baru.
 // - Skeleton memakai `useSkeletonVisible` (gate 300 ms) sehingga
-//   ganti periode yang cepat tidak menampilkan skeleton sama sekali.
+//   ganti periode yang cepat tidak menampilkan skeleton sama sekali
+//   — T3-08: skeleton daftar ikut gate yang sama lewat
+//   `SkeletonList` (gate 300 ms ada di dalam komponennya; beri
+//   `memuatDaftar` mentah, jangan digate dua kali).
 // ============================================================
 
 import {
@@ -56,6 +64,7 @@ import { Banner } from '@/components/ui/Banner'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonList, useSkeletonVisible } from '@/components/ui/Skeleton'
 import { HAL_SUMMARY, MAKS_HALAMAN } from '@/features/dashboard/api'
+import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useHistory } from '@/hooks/useHistory'
 import { useDashboard } from '@/hooks/useDashboard'
 import { formatNumberID } from '@/lib/calculations'
@@ -134,11 +143,14 @@ export function DashboardPage() {
 
   const memuatAwal = data === null && ringkasan.loading
   const skeletonAwal = useSkeletonVisible(memuatAwal)
-  const error = ringkasan.error ?? daftar.error
-  const refetchSemua = () => {
-    ringkasan.refetch()
-    daftar.refetch()
-  }
+
+  // Error dipecah per sumber (T3-08, §11.8 baris 1): banner ATAS
+  // khusus ringkasan; kegagalan daftar ditampilkan di area "Workout
+  // terakhir" dengan Coba lagi sendiri — pesan tidak muncul dua
+  // kali dan angka tetap terbaca. Keduanya menahan pesan selama
+  // retry berjalan (§11.9) dan gugur saat periode berganti.
+  const errRingkasan = useBannerRetry(ringkasan, periode)
+  const errDaftar = useBannerRetry(daftar, periode)
 
   // Empty besar = TIDAK ada data sama sekali (§6.2 — berlaku untuk
   // semua periode, termasuk 'all' tanpa banner "periode kosong").
@@ -148,6 +160,9 @@ export function DashboardPage() {
   const kosongPeriode =
     data !== null && data.hasAnyData && !data.hasDataInPeriod && periode !== 'all'
   const memuatDaftar = daftar.loading && items.length === 0
+  // Skeleton daftar di-gate 300 ms DI DALAM `SkeletonList` (§11.3) —
+  // cukup beri `memuatDaftar` mentah; membungkusnya dengan
+  // `useSkeletonVisible` lagi akan menggandakan jadi 600 ms.
 
   const refSegmen = useRef<Array<HTMLButtonElement | null>>([null, null, null])
 
@@ -212,12 +227,19 @@ export function DashboardPage() {
         )}
       </header>
 
-      {/* Error memuat (§6.2): banner pesan ramah + Coba lagi; data
-          yang sudah tampil tetap dipertahankan di bawahnya. */}
-      {error && (
+      {/* Error ringkasan (§6.2): banner pesan ramah + Coba lagi;
+          pesan bertahan selama retry + tombol loading (§11.9, T3-08);
+          data yang sudah tampil tetap dipertahankan di bawahnya. */}
+      {errRingkasan.error && (
         <div className="mb-4">
-          <Banner action={{ label: 'Coba lagi', onClick: refetchSemua }}>
-            {error.userMessage}
+          <Banner
+            action={{
+              label: 'Coba lagi',
+              onClick: errRingkasan.retry,
+              loading: errRingkasan.loading,
+            }}
+          >
+            {errRingkasan.error.userMessage}
           </Banner>
         </div>
       )}
@@ -325,6 +347,24 @@ export function DashboardPage() {
                       Lihat semua <span aria-hidden="true">→</span>
                     </Link>
                   </div>
+
+                  {/* Gagal memuat daftar (§11.8 baris 1, T3-08): angka
+                      di atas TETAP tampil, banner + Coba lagi khusus
+                      di area daftar — pesan tidak menyatu ke banner
+                      ringkasan. Retry menampilkan spinner (§11.9). */}
+                  {errDaftar.error && (
+                    <div className="mb-3">
+                      <Banner
+                        action={{
+                          label: 'Coba lagi',
+                          onClick: errDaftar.retry,
+                          loading: errDaftar.loading,
+                        }}
+                      >
+                        {errDaftar.error.userMessage}
+                      </Banner>
+                    </div>
+                  )}
 
                   {items.length > 0 ? (
                     <ul className="space-y-3">

@@ -26,11 +26,16 @@
 // - error memuat: banner + **Coba lagi** (§6.7 state); gagal saat
 //   memuat lebih banyak: teks "Gagal memuat. Coba lagi." di bawah
 //   daftar (§6.7 pagination)
-// - skeleton awal: 4 kartu + skeleton filter (§11.3/state §6.7)
+// - skeleton awal: 4 kartu + skeleton filter (§11.3/state §6.7),
+//   **gate 300 ms** (T3-08 — pola Dashboard/Progress: respons cepat
+//   tidak menampilkan skeleton sama sekali)
 // - tombol **Muat lebih banyak** bila `hasMore`; habis → teks
 //   "Semua workout sudah ditampilkan."
+// - **Coba lagi TIDAK menghilang saat retry** (T3-08, §11.9): banner
+//   menahan pesan error terakhir selama refetch berjalan dan tombol
+//   menampilkan spinner (`useBannerRetry` + prop `loading` Banner)
 //
-// Keputusan (dicatat di backlog T3-03):
+// Keputusan (dicatat di backlog T3-03 + T3-08):
 // - Preset `N hari` = `from = today − (N−1)`, `to = today`
 //   (N hari termasuk hari ini, komponen lokal §7.4).
 // - Panel Kustom: kedua field opsional (boleh salah satu); validasi
@@ -40,6 +45,13 @@
 // - Gagal memuat counter → counter disembunyikan (senyap) — tidak
 //   mengganggu daftar; empty bila count tak diketahui memakai
 //   empty filter (jangan mengklaim "Belum ada riwayat").
+// - T3-08: gate skeleton memakai `useSkeletonVisible(memuatAwal)`
+//   — chip filter ikut terskeleton HANYA setelah 300 ms (sebelumnya
+//   langsung, sehingga respons cepat berkedip); empty state tetap
+//   memakai `memuatAwal` mentah agar tidak pernah muncul saat data
+//   masih dimuat; 4 kartu daftar juga `memuatAwal` mentah karena
+//   gate 300 ms sudah ada di dalam `SkeletonList` (jangan digate
+//   dua kali → 600 ms).
 // ============================================================
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -48,7 +60,8 @@ import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
-import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
+import { Skeleton, SkeletonList, useSkeletonVisible } from '@/components/ui/Skeleton'
+import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useHistory, useSessionCount } from '@/hooks/useHistory'
 import { formatMonthID, rentangHariTerakhir } from '@/lib/date'
 import type { ListSessionsResult } from '@/features/history/api'
@@ -160,11 +173,21 @@ export function HistoryPage() {
 
   const memuatAwal = daftar.length === 0 && (sesi.loading || hitung.loading)
   const memuatLebih = sesi.loading && daftar.length > 0
-  const errorAwal = sesi.error !== null && daftar.length === 0
-  const errorLebih = sesi.error !== null && daftar.length > 0
+
+  // Banner error menahan pesan terakhir selama retry berjalan (§11.9,
+  // T3-08) — tombol Coba lagi berubah jadi loading, bukan menghilang.
+  // Pesan lama gugur saat rentang filter berubah (konteks baru).
+  const errBanner = useBannerRetry(sesi, `${from ?? ''}|${to ?? ''}`)
+  const errorAwal = errBanner.error !== null && daftar.length === 0
+  const errorLebih = errBanner.error !== null && daftar.length > 0
   const hasMore = sesi.data?.hasMore ?? false
   const kosongTotal = !memuatAwal && !errorAwal && daftar.length === 0 && hitung.data === 0
   const kosongFilter = !memuatAwal && !errorAwal && daftar.length === 0 && hitung.data !== 0
+
+  // Skeleton awal gate 300 ms (§11.3, T3-08): respons cepat tidak
+  // menampilkan skeleton sama sekali. Empty state tetap memakai
+  // `memuatAwal` mentah — tidak boleh muncul selama data dimuat.
+  const skeletonAwal = useSkeletonVisible(memuatAwal)
 
   // Offset = jumlah yang sudah tampil: fetch berikutnya melanjutkan
   // persis dari situ (gagal pun, klik ulang tidak melewatkan halaman).
@@ -223,9 +246,10 @@ export function HistoryPage() {
             )}
           </div>
 
-          {/* Chips filter — scroll horizontal (§6.7); skeleton saat loading awal. */}
+          {/* Chips filter — scroll horizontal (§6.7); skeleton saat
+              loading awal (gate 300 ms §11.3 — T3-08). */}
           <div className="mt-3 min-w-0 sm:mt-1 sm:flex-1">
-            {memuatAwal ? (
+            {skeletonAwal ? (
               <div className="flex gap-2" aria-hidden="true">
                 {PRESET.map((p) => (
                   <Skeleton key={p.id} className="h-9 w-16 rounded-control" />
@@ -293,16 +317,22 @@ export function HistoryPage() {
         )}
       </header>
 
-      {/* Error memuat (§6.7 state): banner pesan ramah + Coba lagi. */}
-      {errorAwal && sesi.error && (
+      {/* Error memuat (§6.7 state): banner pesan ramah + Coba lagi;
+          pesan bertahan selama retry + tombol loading (§11.9, T3-08). */}
+      {errorAwal && errBanner.error && (
         <div className="mb-4">
-          <Banner action={{ label: 'Coba lagi', onClick: sesi.refetch }}>
-            {sesi.error.userMessage}
+          <Banner
+            action={{ label: 'Coba lagi', onClick: errBanner.retry, loading: errBanner.loading }}
+          >
+            {errBanner.error.userMessage}
           </Banner>
         </div>
       )}
 
-      {/* Loading awal: skeleton filter (di header) + 4 kartu (§11.3). */}
+      {/* Loading awal: skeleton filter (di header) + 4 kartu (§11.3,
+          gate 300 ms — T3-08). 4 kartu memakai `memuatAwal` mentah:
+          gate 300 ms dilakukan DI DALAM `SkeletonList` — membungkusnya
+          dengan `skeletonAwal` akan menggandakan jadi 600 ms. */}
       {memuatAwal && <SkeletonList loading={memuatAwal} count={4} />}
 
       {/* Empty total (§6.7 state): tanpa workout sama sekali —
@@ -342,14 +372,20 @@ export function HistoryPage() {
             </section>
           ))}
 
-          {/* Pagination §6.7: gagal → teks + Coba lagi; masih ada →
+          {/* Pagination §6.7: gagal → teks + Coba lagi (menjadi
+              loading selama retry, §11.9 T3-08); masih ada →
               tombol (disabled + "Memuat…" saat proses); habis →
               teks kecil tanpa tombol. */}
           <div className="pb-2 text-center">
             {errorLebih ? (
               <p className="text-sm text-ink-muted">
                 Gagal memuat.{' '}
-                <Button variant="ghost" size="sm" onClick={sesi.refetch}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={errBanner.loading}
+                  onClick={errBanner.retry}
+                >
                   Coba lagi
                 </Button>
               </p>
