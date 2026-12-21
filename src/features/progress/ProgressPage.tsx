@@ -268,7 +268,7 @@ export function ProgressPage() {
                 {exercise ? exercise.name : 'Pilih exercise'}
               </span>
               {exercise && (
-                <span className="mt-0.5 block truncate text-sm text-ink-muted">
+                <span className="mt-0.5 block truncate text-xs text-ink-muted">
                   {LABEL_KATEGORI[exercise.category]}
                 </span>
               )}

@@ -88,16 +88,20 @@ export function ConfirmDialog({
       <p className="leading-relaxed text-ink-muted">{message}</p>
 
       {/* Satu baris penuh, tiap tombol `flex-1` (revisi user 21 Des
-          2026): "berikan ukuran setiap tombol sesuai kotak alert &
-          buat hanya satu baris" — berlaku untuk O03/O04 (2 tombol)
-          dan O05 (3 tombol) di semua lebar layar; tanpa wrap. */}
+          2026): "ukuran setiap tombol sesuai kotak alert & hanya satu
+          baris". Revisi lanjutan: `whitespace-nowrap` agar LABEL tidak
+          pernah pecah 2 baris; padding `px-[6px]` (override px-4 Button
+          — urutan string Tailwind `px-[…]` > `px-4`) + panel dialog
+          `m-2` memberi ruang: teks 80+121+51 = 252 px + padding + gap
+          ≤ 312 px konten di 360 px. Berlaku O03/O04 (2 tombol) & O05
+          (3 tombol). */}
       <div className="mt-4 flex flex-row gap-2">
         <Button
           ref={cancelRef}
           variant="secondary"
           onClick={onCancel}
           disabled={processing}
-          className="min-w-0 flex-1"
+          className="flex-1 whitespace-nowrap px-[6px]"
         >
           {cancelLabel}
         </Button>
@@ -110,7 +114,7 @@ export function ConfirmDialog({
           // tidak terlempar ke body (Button menahan klik saat loading).
           disabled={!armed}
           loading={processing}
-          className="min-w-0 flex-1"
+          className="flex-1 whitespace-nowrap px-[6px]"
         >
           {processing ? processingLabel : confirmLabel}
         </Button>
@@ -119,7 +123,7 @@ export function ConfirmDialog({
             variant="primary"
             onClick={tertiaryAction.onClick}
             disabled={processing}
-            className="min-w-0 flex-1"
+            className="flex-1 whitespace-nowrap px-[6px]"
           >
             {tertiaryAction.label}
           </Button>

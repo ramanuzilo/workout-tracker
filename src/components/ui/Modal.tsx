@@ -56,7 +56,9 @@ const FOCUSABLE_SELECTOR = [
 const PANEL_SHAPE: Record<OverlayVariant, string> = {
   sheet: 'rounded-t-sheet md:m-4 md:max-w-md md:rounded-card',
   modal: 'rounded-t-sheet md:m-4 md:max-w-md md:rounded-card',
-  dialog: 'm-4 max-w-sm rounded-card',
+  // Revisi user (21 Des 2026): margin dialog diperkecil `m-4` → `m-2`
+  // agar kartu lebih lebar — teks tombol O05 (3 aksi) cukup satu baris.
+  dialog: 'm-2 max-w-sm rounded-card',
 }
 
 const PANEL_SHAPE_LG: Record<'sheet' | 'modal', string> = {
