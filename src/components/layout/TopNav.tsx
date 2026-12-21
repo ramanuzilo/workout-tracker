@@ -5,11 +5,17 @@
 // - desktop & tablet saja (≥ 768 px); mobile memakai BottomNav (§3.3)
 // - tinggi 64 px, border bawah, latar --color-surface (§5.2)
 // - wordmark EVOLTRA di kiri — TEKS, tanpa aset logo final (T1-17)
-// - urutan item §3.2; item Workout sebagai item biasa (bukan aksi
-//   tengah) dengan tujuan /workout/new
-// - item aktif: garis bawah + tebal + --color-primary (§7.4/§1812);
+// - urutan item §3.2 (kecuali Workout — lihat di bawah); item aktif:
+//   garis bawah + tebal + --color-primary (§7.4/§1812);
 //   aria-current="page" (§12.2)
 // - tombol primary "Mulai Workout" selalu terlihat di kanan (§5.2)
+// - REVISI KEPUTUSAN USER (21 Des 2026): item nav "Workout" DISIMPAN
+//   (tidak dihapus dari NAV_ITEMS) tetapi DISSEMBUNYIKAN dari top nav
+//   desktop — tujuannya 100% sama dengan tombol "Mulai Workout"
+//   (keduanya → /workout/new) sehingga membingungkan. BottomNav mobile
+//   tetap 5 item. Deviasi tercatat di UI_UX_SPEC §3.2/§5.2 + backlog
+//   T1-17. Konsekuensi: path /workout/* tidak punya indikator item
+//   aktif di top nav (CTA bukan item navigasi).
 // - sticky mengikuti bar (default ikut scroll bila digulir) — tidak
 //   ada aturan khusus di spec; editor & Auth tidak memakai shell ini
 // ============================================================
@@ -17,6 +23,9 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { NAV_ITEMS } from './nav-items'
+
+/** Item nav top nav desktop: NAV_ITEMS tanpa "Workout" (revisi user — tujuan sama dgn CTA). */
+const NAV_ITEMS_TOP = NAV_ITEMS.filter((item) => item.key !== 'workout')
 
 const IKON_PLUS = (
   <svg
@@ -52,7 +61,7 @@ export function TopNav() {
         </Link>
 
         <nav aria-label="Navigasi utama" className="ml-auto flex min-w-0 items-stretch self-stretch">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS_TOP.map((item) => {
             const aktif = item.aktif(pathname)
 
             return (

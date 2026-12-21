@@ -2,6 +2,11 @@
 // EVOLTRA — item navigasi bersama BottomNav & TopNav
 // (UI_UX_SPEC.md §3.2, §5.1–5.2; TECH_SPEC.md §8.2)
 //
+// Catatan revisi (21 Des 2026, keputusan user): top nav DESKTOP
+// menyembunyikan item "workout" (filter di TopNav.tsx) karena tujuannya
+// sama dengan tombol "Mulai Workout"; BottomNav mobile tetap 5 item.
+// Item di file ini tidak dihapus — tetap dipakai BottomNav.
+//
 // Aturan §3.2 yang dipegang:
 // - urutan sama di mobile & desktop: Dashboard, History, Workout,
 //   Progress, Profile

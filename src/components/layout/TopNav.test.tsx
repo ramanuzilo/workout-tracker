@@ -25,18 +25,19 @@ describe('TopNav — struktur (§5.2)', () => {
     expect(screen.getByRole('link', { name: 'EVOLTRA' })).toBeTruthy()
   })
 
-  it('urutan & label sesuai §3.2: Dashboard, History, Workout, Progress, Profile', () => {
+  it('urutan & label sesuai §3.2 (revisi user: Workout disembunyikan — dedup dgn CTA)', () => {
     renderNav('/')
     const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
     const labels = within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent)
-    expect(labels).toEqual(['Dashboard', 'History', 'Workout', 'Progress', 'Profile'])
+    expect(labels).toEqual(['Dashboard', 'History', 'Progress', 'Profile'])
   })
 
-  it('item Workout menuju /workout/new', () => {
+  it('item Workout TIDAK tampil di top nav (tujuannya sama dgn CTA Mulai Workout)', () => {
     renderNav('/')
-    expect(screen.getByRole('link', { name: 'Workout' }).getAttribute('href')).toBe('/workout/new')
+    expect(screen.queryByRole('link', { name: 'Workout' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Mulai Workout/ })).toBeTruthy()
   })
 
   it('tombol primary "Mulai Workout" di kanan membuka editor baru', async () => {
@@ -62,10 +63,13 @@ describe('TopNav — active state §3.2/§7.4', () => {
     expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('path diawali /workout → item Workout aktif', () => {
+  it('path diawali /workout → TIDAK ada item aktif di top nav (Workout disembunyikan)', () => {
     renderNav('/workout/sesi-1')
-    expect(screen.getByRole('link', { name: 'Workout' }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('link', { name: 'Progress' }).getAttribute('aria-current')).toBeNull()
+    const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
+    const aktif = within(nav)
+      .getAllByRole('link')
+      .filter((a) => a.getAttribute('aria-current') === 'page')
+    expect(aktif).toHaveLength(0)
   })
 
   it('item aktif memakai kelas garis bawah + tebal (bukan warna saja, §12.6)', () => {
