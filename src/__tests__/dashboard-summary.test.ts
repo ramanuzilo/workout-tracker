@@ -12,6 +12,8 @@
 // - 0 workout/0 set tetap `0`.
 // - Cap 5.000 (10 halaman) → `truncated = true` (banner §8.4).
 // - `countSessions` = total tanpa filter → dasar `hasAnyData`.
+// - T3-09: perbandingan langsung `'all'` vs `30` — bukti data di
+//   luar 30 hari ikut dihitung pada preset Semua (AC T3-09).
 //
 // Tanggal dibekukan (fake Date) agar batas periode deterministik.
 // ============================================================
@@ -168,6 +170,48 @@ describe('hitungPeriode 7/30 — batas tanggal lokal (T3-04)', () => {
     const hasil = await hitungPeriode(7, klien(seed))
 
     expect(hasil).toMatchObject({ sessionCount: 0, setCount: 0, volume: null })
+  })
+})
+
+describe("hitungPeriode 'all' vs 30 — data di luar 30 hari ikut dihitung (T3-09)", () => {
+  it("perbandingan langsung: 'all' = SELURUH sesi, 30 hari = hanya rentangnya", async () => {
+    // Seed campuran: 4 sesi dalam 30 hari + 4 sesi jauh di luar
+    // (31–400 hari lalu) — persis kasus AC T3-09 / §12.2 baris
+    // "Dashboard: pilih Semua → angka memakai seluruh sesi".
+    const dalam = [1, 5, 10, 29].map((n, i) => buatSesi(i + 1, hariLalu(n)))
+    const luar = [31, 60, 120, 400].map((n, i) => buatSesi(i + 100, hariLalu(n)))
+    const seed = [...dalam, ...luar]
+    const k = klien(seed)
+
+    const semua = await hitungPeriode('all', k)
+    const tigaPuluh = await hitungPeriode(30, k)
+
+    // 'all' menghitung SEMUA 8 sesi (4 di luar rentang ikut)
+    expect(semua.sessionCount).toBe(8)
+    expect(semua.sessionCount).toBe(manual(seed).sessionCount)
+    // 30 hari hanya 4 sesi dalam rentang
+    expect(tigaPuluh.sessionCount).toBe(4)
+    expect(tigaPuluh.sessionCount).toBe(manual(dalam).sessionCount)
+
+    // Volume & set 'all' MEMASUKKAN kontribusi sesi lama
+    expect(semua.volume).toBe(manual(seed).volume)
+    expect(semua.volume).toBeGreaterThan(manual(dalam).volume ?? 0)
+    expect(tigaPuluh.volume).toBe(manual(dalam).volume)
+    expect(semua.setCount).toBeGreaterThan(tigaPuluh.setCount)
+    expect(semua.period).toBe('all')
+  })
+
+  it("hanya ada data lama (di luar 30 hari): 'all' tetap menghitung, 30 hari = 0", async () => {
+    const seed = [400, 500].map((n, i) => buatSesi(i + 1, hariLalu(n)))
+    const k = klien(seed)
+
+    const semua = await hitungPeriode('all', k)
+    const tigaPuluh = await hitungPeriode(30, k)
+
+    expect(tigaPuluh.sessionCount).toBe(0) // rentang kosong
+    expect(semua.sessionCount).toBe(2) // seluruh riwayat tetap dihitung
+    expect(semua.volume).toBe(manual(seed).volume)
+    expect(semua.volume).not.toBeNull()
   })
 })
 
