@@ -570,7 +570,8 @@ export function WorkoutEditorPage() {
   if (statusMuat !== 'siap') {
     return (
       <div className="min-h-screen bg-bg pt-[calc(env(safe-area-inset-top)+1rem)]">
-        <div className="mx-auto w-full max-w-5xl px-4">
+        {/* [overflow-wrap:anywhere]: nama panjang tanpa spasi tidak overflow (T4-05). */}
+        <div className="mx-auto w-full max-w-5xl [overflow-wrap:anywhere] px-4">
           <header className="mb-4 flex items-center gap-1">
             <IconButton
               label="Kembali"
@@ -613,7 +614,8 @@ export function WorkoutEditorPage() {
 
   return (
     <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
-      <div className="mx-auto w-full max-w-5xl px-4">
+      {/* [overflow-wrap:anywhere]: nama panjang tanpa spasi tidak overflow (T4-05). */}
+      <div className="mx-auto w-full max-w-5xl [overflow-wrap:anywhere] px-4">
         <header className="mb-4 flex items-center gap-1">
           <IconButton
             label="Kembali"

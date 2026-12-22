@@ -34,7 +34,12 @@ export function AppLayout({ children }: AppLayoutProps) {
 
       <main
         id="konten-utama"
-        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-10"
+        // [overflow-wrap:anywhere] (via arbitrary property — Tailwind
+        // 3.4.19 tak punya wrap-anywhere): nama panjang tanpa spasi
+        // tidak overflow & min-content ikut mengecil (T4-05, AC:
+        // nama panjang wrap tanpa horizontal scroll; break-word saja
+        // tidak cukup untuk item flex dengan min-width:auto).
+        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+6rem)] [overflow-wrap:anywhere] md:pb-10"
       >
         {children ?? <Outlet />}
       </main>

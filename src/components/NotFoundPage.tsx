@@ -29,7 +29,7 @@ const IKON_404 = (
 
 function IsiNotFound({ onDashboard }: { onDashboard: () => void }) {
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
+    <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center [overflow-wrap:anywhere]">
       {IKON_404}
       <h1 className="mt-4 text-xl font-bold text-ink">Halaman tidak ditemukan</h1>
       <p className="mt-1 max-w-xs text-sm text-ink-muted">

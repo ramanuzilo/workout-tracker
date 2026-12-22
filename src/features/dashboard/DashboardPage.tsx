@@ -346,7 +346,9 @@ export function DashboardPage() {
                     </h2>
                     <Link
                       to="/history"
-                      className="shrink-0 text-sm font-medium text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      // min-h-touch: link aksi mandiri → target sentuh
+                      // ≥44 px (spec §12.1, audit T4-05; sebelumnya 20 px).
+                      className="inline-flex min-h-touch shrink-0 items-center text-sm font-medium text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       Lihat semua <span aria-hidden="true">→</span>
                     </Link>

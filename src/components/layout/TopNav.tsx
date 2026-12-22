@@ -55,7 +55,9 @@ export function TopNav() {
       <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
         <Link
           to="/"
-          className="shrink-0 rounded-control text-lg font-bold tracking-wide text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+          // min-h-touch: wordmark adalah link navigasi → target sentuh
+          // ≥44 px (spec §12.1, audit T4-05; sebelumnya hanya 28 px).
+          className="flex min-h-touch shrink-0 items-center rounded-control text-lg font-bold tracking-wide text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
         >
           EVOLTRA
         </Link>

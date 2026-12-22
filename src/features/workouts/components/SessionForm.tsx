@@ -173,7 +173,9 @@ export function SessionForm({
           aria-expanded={catatanTerbuka}
           aria-controls="session-form-catatan"
           className={[
-            'flex items-center gap-1 rounded-control px-1 py-2 text-sm font-medium text-ink-muted',
+            // min-h-touch: toggle catatan → target sentuh ≥44 px
+            // (spec §12.1, audit T4-05; sebelumnya 36 px).
+            'flex min-h-touch items-center gap-1 rounded-control px-1 py-2 text-sm font-medium text-ink-muted',
             'transition-colors hover:text-ink',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
           ].join(' ')}
