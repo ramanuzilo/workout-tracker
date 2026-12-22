@@ -4,12 +4,37 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f5f3ec" />
     <meta
       name="description"
       content="EVOLTRA — Evolution Through Action. Catat workout, pantau progres latihanmu."
     />
     <title>EVOLTRA</title>
+    <!-- Anti-FOUC (TECH_SPEC §9.7): terapkan tema SEBELUM React
+         mount/paint agar reload mode gelap tidak berkedip terang.
+         Membaca localStorage workout-theme:v1 (fallback 'system');
+         logika identik dengan ThemeProvider — jangan dipecah. -->
+    <script>
+      ;(function () {
+        try {
+          var mode = localStorage.getItem('workout-theme:v1')
+          if (mode !== 'light' && mode !== 'dark') mode = 'system'
+          var gelap =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var tema = gelap ? 'dark' : 'light'
+          var el = document.documentElement
+          el.setAttribute('data-theme', tema)
+          el.style.colorScheme = tema
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', tema === 'dark' ? '#141813' : '#f5f3ec')
+        } catch (e) {
+          /* storage/matchMedia bermasalah → biarkan :root terang (default) */
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
