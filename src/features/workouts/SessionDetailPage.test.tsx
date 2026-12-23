@@ -19,7 +19,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/Toast'
-import { AppError } from '@/lib/errors'
+import { AppError, mapSupabaseError } from '@/lib/errors'
 import type { Exercise, WorkoutSession } from '@/types/domain'
 
 const h = vi.hoisted(() => ({
@@ -199,6 +199,28 @@ describe('SessionDetailPage — state (§11, §6.6)', () => {
     ).toBeTruthy()
     expect(screen.queryByText(/PGRST|uuid|workout_sessions/i)).toBeNull()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali ke History' }))
+    expect(screen.getByText('Halaman history')).toBeTruthy()
+  })
+
+  it('PGRST116 dari API → rantai mapSupabaseError → layar not-found, BUKAN crash (§12.2, T4-09)', async () => {
+    // Rantai penuh §12.2: kode Postgres mentah dari PostgREST →
+    // pemetaan error ramah → halaman menampilkan not-found. Tidak
+    // ada pesan mentah (PGRST/SQL) dan tidak ada crash.
+    h.muat.mockRejectedValue(
+      mapSupabaseError({
+        code: 'PGRST116',
+        message: 'JSON object requested, multiple (or no) rows returned',
+      }),
+    )
+
+    buka('/workout/00000000-0000-0000-0000-000000000000')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Workout tidak ditemukan' }),
+    ).toBeTruthy()
+    expect(screen.queryByText(/PGRST116|JSON object requested/i)).toBeNull()
+    // Tidak crash: CTA tetap berfungsi.
     fireEvent.click(screen.getByRole('button', { name: 'Kembali ke History' }))
     expect(screen.getByText('Halaman history')).toBeTruthy()
   })

@@ -146,7 +146,7 @@ describe('ThemeProvider — mode & persistensi §9.7', () => {
     expect(bacaThemeColor()).toBe('#f5f3ec')
   })
 
-  it('pilihan bertahan setelah reload (remount membaca storage)', () => {
+  it('pilihan bertahan setelah reload (remount membaca storage) + data-theme ikut', () => {
     localStorage.setItem(KEY, 'dark')
     const { unmount } = render(
       <ThemeProvider>
@@ -154,6 +154,7 @@ describe('ThemeProvider — mode & persistensi §9.7', () => {
       </ThemeProvider>,
     )
     expect(screen.getByTestId('resolved').textContent).toBe('dark')
+    expect(document.documentElement.dataset.theme).toBe('dark')
     unmount()
     // "reload": mount ulang dari storage yang sama
     render(
@@ -163,6 +164,8 @@ describe('ThemeProvider — mode & persistensi §9.7', () => {
     )
     expect(screen.getByTestId('mode').textContent).toBe('dark')
     expect(screen.getByTestId('resolved').textContent).toBe('dark')
+    // AC T4-09: persistensi terbukti pada atribut DOM `data-theme`.
+    expect(document.documentElement.dataset.theme).toBe('dark')
   })
 
   it('nilai storage tidak valid dianggap system', () => {
