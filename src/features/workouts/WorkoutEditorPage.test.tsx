@@ -174,6 +174,9 @@ describe('WorkoutEditorPage — judul & state awal per mode (T2-10)', () => {
     buka('/workout/new')
 
     expect(screen.getByRole('heading', { level: 1, name: 'Workout Baru' })).toBeTruthy()
+    // Landmark `main` (TECH_SPEC §9.5, T4-07) — editor berada di
+    // luar AppLayout tetapi tetap wajib punya landmark.
+    expect(document.querySelector('main#konten-utama')).not.toBeNull()
     expect(ringkasan().textContent).toContain('0 exercise')
     expect(ringkasan().textContent).toContain('0 set')
     // Tanpa external load → N/A, BUKAN 0 kg (§7.1/§7.6).
@@ -193,6 +196,8 @@ describe('WorkoutEditorPage — judul & state awal per mode (T2-10)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Edit Workout' }),
     ).toBeTruthy()
+    // Layar gagal/memuat juga memakai landmark `main` (§9.5, T4-07).
+    expect(document.querySelector('main#konten-utama')).not.toBeNull()
     // Data sesi, exercise, dan set terisi benar (acceptance T2-17).
     expect((screen.getByLabelText('Nama workout') as HTMLInputElement).value).toBe('Push Day')
     expect(ringkasan().textContent).toContain('2 exercise')

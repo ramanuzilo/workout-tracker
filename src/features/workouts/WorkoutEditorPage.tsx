@@ -586,8 +586,10 @@ export function WorkoutEditorPage() {
   // SessionForm/sticky bar selama memuat, tidak ditemukan, atau
   // gagal muat — form tidak pernah dirender berisi data kosong.
   if (statusMuat !== 'siap') {
+    // Landmark `main` (TECH_SPEC §9.5) — editor memang di luar
+    // AppLayout (fokus D3/D8), tetapi tetap butuh landmark.
     return (
-      <div className="min-h-screen bg-bg pt-[calc(env(safe-area-inset-top)+1rem)]">
+      <main id="konten-utama" className="min-h-screen bg-bg pt-[calc(env(safe-area-inset-top)+1rem)]">
         {/* [overflow-wrap:anywhere]: nama panjang tanpa spasi tidak overflow (T4-05). */}
         <div className="mx-auto w-full max-w-5xl [overflow-wrap:anywhere] px-4">
           <header className="mb-4 flex items-center gap-1">
@@ -633,12 +635,12 @@ export function WorkoutEditorPage() {
             <LayarTidakDitemukan onHistory={() => navigate('/history')} />
           )}
         </div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <main id="konten-utama" className="min-h-screen bg-bg pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       {/* [overflow-wrap:anywhere]: nama panjang tanpa spasi tidak overflow (T4-05). */}
       <div className="mx-auto w-full max-w-5xl [overflow-wrap:anywhere] px-4">
         <header className="mb-4 flex items-center gap-1">
@@ -850,7 +852,7 @@ export function WorkoutEditorPage() {
           onConfirm={buangDraft}
         />
       </div>
-    </div>
+    </main>
   )
 }
 
