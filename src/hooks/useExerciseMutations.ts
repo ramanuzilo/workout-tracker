@@ -23,6 +23,7 @@ import {
   updateExercise as updateExerciseApi,
 } from '@/features/exercises/api'
 import { invalidateExerciseList } from '@/features/exercises/invalidation'
+import { track } from '@/lib/analytics'
 import { AppError, mapSupabaseError } from '@/lib/errors'
 import type { Exercise, ExerciseInput } from '@/types/domain'
 
@@ -69,9 +70,28 @@ export function useExerciseMutations(): ExerciseMutations {
   }
 
   return {
-    createExercise: (input) => jalankan(setCreating, () => createExerciseApi(input)),
-    updateExercise: (id, input) => jalankan(setUpdating, () => updateExerciseApi(id, input)),
-    deleteExercise: (id) => jalankan(setDeleting, () => deleteExerciseApi(id)),
+    // Analytics (T4-08): event dicatat SETELAH mutasi sukses dan
+    // fire-and-forget (TANPA await) — kegagalan insert diabaikan.
+    createExercise: async (input) => {
+      const hasil = await jalankan(setCreating, () => createExerciseApi(input))
+      void track('exercise_created', {
+        category: input.category,
+        trackingType: input.trackingType,
+      })
+      return hasil
+    },
+    updateExercise: async (id, input) => {
+      const hasil = await jalankan(setUpdating, () => updateExerciseApi(id, input))
+      void track('exercise_updated', {
+        category: input.category,
+        trackingType: input.trackingType,
+      })
+      return hasil
+    },
+    deleteExercise: async (id) => {
+      await jalankan(setDeleting, () => deleteExerciseApi(id))
+      void track('exercise_deleted')
+    },
     creating,
     updating,
     deleting,

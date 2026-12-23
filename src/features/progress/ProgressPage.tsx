@@ -48,6 +48,7 @@ import { ExercisePicker } from '@/features/workouts/components/ExercisePicker'
 import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useProgress } from '@/hooks/useProgress'
 import { formatDateID } from '@/lib/date'
+import { track } from '@/lib/analytics'
 import type { Exercise, ProgressPoint } from '@/types/domain'
 import { ProgressChart } from './components/ProgressChart'
 import { LABEL_METRIK, METRIK, formatSelTabel, type Metrik } from './metrics'
@@ -181,6 +182,15 @@ export function ProgressPage() {
 
   const progres = useProgress(exercise?.id ?? null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+
+  // Analytics (T4-08): progress_viewed — mount halaman Progress.
+  // Guard ref: sekali per mount (StrictMode/dev effect dobel).
+  const sudahTrackLihat = useRef(false)
+  useEffect(() => {
+    if (sudahTrackLihat.current) return
+    sudahTrackLihat.current = true
+    void track('progress_viewed')
+  }, [])
 
   // Setelah exercise dipilih (lewat sheet ATAU CTA empty state),
   // fokus kembali ke tombol selector (§6.8). Efek ini berjalan

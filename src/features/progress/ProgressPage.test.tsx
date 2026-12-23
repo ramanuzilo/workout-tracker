@@ -29,6 +29,8 @@ import { bongkarUkuranChart, pasangUkuranChart } from '@/test/chart-jsdom'
 const h = vi.hoisted(() => ({
   useProgress: vi.fn(),
   useExercises: vi.fn(),
+  /** `track` analytics (T4-08) — progress_viewed saat mount. */
+  track: vi.fn(),
 }))
 
 vi.mock('@/hooks/useProgress', () => ({
@@ -36,6 +38,7 @@ vi.mock('@/hooks/useProgress', () => ({
   default: h.useProgress,
 }))
 vi.mock('@/hooks/useExercises', () => ({ useExercises: h.useExercises }))
+vi.mock('@/lib/analytics', () => ({ track: h.track }))
 
 import { ProgressPage } from './ProgressPage'
 
@@ -418,3 +421,18 @@ function nilaiRingkasan(label: string): string | null {
   const dt = screen.getByText(label)
   return dt.parentElement?.querySelector('dd')?.textContent ?? null
 }
+
+// ============================================================
+// Analytics (T4-08, TECH_SPEC §11.2): progress_viewed dicatat
+// saat halaman Progress di-mount — sekali per mount, tanpa props.
+// ============================================================
+describe('ProgressPage — analytics (T4-08)', () => {
+  it('mount → progress_viewed (sekali, tanpa props/PII)', () => {
+    h.track.mockClear()
+    renderProgress()
+
+    expect(h.track).toHaveBeenCalledWith('progress_viewed')
+    expect(h.track).toHaveBeenCalledTimes(1)
+    expect(h.track.mock.calls[0]).toHaveLength(1)
+  })
+})

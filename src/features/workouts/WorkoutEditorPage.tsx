@@ -71,6 +71,7 @@ import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { formatNumberID } from '@/lib/calculations'
 import { formatDateID } from '@/lib/date'
 import { AppError, mapSupabaseError } from '@/lib/errors'
+import { track } from '@/lib/analytics'
 import { validateDraft, type DraftErrors } from '@/lib/validation'
 import {
   DRAFT_DEBOUNCE_MS,
@@ -210,6 +211,15 @@ export function WorkoutEditorPage() {
   const [errorMuat, setErrorMuat] = useState<AppError | null>(null)
   /** Recovery draft (§8.6) hanya jalan setelah baseline terisi. */
   const [recoverySelesai, setRecoverySelesai] = useState(mode === 'create')
+
+  // Analytics (T4-08): workout_started — mount editor mode create.
+  // Guard ref: hanya sekali per mount (StrictMode/dev effect dobel).
+  const sudahTrackMulai = useRef(false)
+  useEffect(() => {
+    if (mode !== 'create' || sudahTrackMulai.current) return
+    sudahTrackMulai.current = true
+    void track('workout_started')
+  }, [mode])
 
   // --- Draft recovery (T2-14, §8.6) ---
   const { session } = useAuth()
@@ -448,6 +458,8 @@ export function WorkoutEditorPage() {
     dispatch({ type: 'addExercise', exercise })
     toast.success(`${exercise.name} ditambahkan.`)
     setFokusSet(indeksBaru)
+    // Analytics (T4-08): props minimal — hanya kategori, tanpa nama.
+    void track('exercise_added', { category: exercise.category })
   }
 
   // Draft terkini untuk Undo hapus set (§6.3: 5 detik) — agar
@@ -462,6 +474,12 @@ export function WorkoutEditorPage() {
   /** Tambah Set: satu baris KOSONG di bawah, tanpa menyalin nilai. */
   const tambahSet = (exerciseIndex: number) => {
     dispatch({ type: 'addSet', exerciseIndex })
+    // Analytics (T4-08): set_logged — hanya trackingType (tanpa
+    // nilai beban/reps individual, aturan privasi §11.2).
+    const entry = draft.exercises[exerciseIndex]
+    if (entry?.exercise) {
+      void track('set_logged', { trackingType: entry.exercise.trackingType })
+    }
   }
 
   /** Hapus set: langsung hapus (tanpa dialog) + toast Urungkan. */
@@ -569,6 +587,13 @@ export function WorkoutEditorPage() {
       const sessionId = await saveWorkoutSession(draft)
       // 5. Sukses: hapus draft (§8.6), toast, navigasi ke detail.
       if (userId) hapusDraft(userId, sesiId)
+      // Analytics (T4-08): fire-and-forget — TANPA await sehingga
+      // insert tidak menunda navigasi; kegagalan tidak memblokir.
+      void track('workout_saved', {
+        exerciseCount: draft.exercises.length,
+        setCount: draft.exercises.reduce((n, e) => n + e.sets.length, 0),
+        isEdit: mode === 'edit',
+      })
       toast.success('Workout tersimpan.')
       navigate(`/workout/${sessionId}`)
     } catch (err) {

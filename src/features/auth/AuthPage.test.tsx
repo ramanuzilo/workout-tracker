@@ -18,6 +18,8 @@ const h = vi.hoisted(() => {
     signIn: vi.fn<(email: string, password: string) => Promise<void>>(),
     signUp: vi.fn<(email: string, password: string) => Promise<void>>(),
     signOut: vi.fn<() => Promise<void>>(),
+    /** `track` analytics (T4-08) — sign_up dicatat setelah session. */
+    track: vi.fn(),
   }
 
   type Snap = {
@@ -49,6 +51,7 @@ const h = vi.hoisted(() => {
       mocks.signIn.mockReset()
       mocks.signUp.mockReset()
       mocks.signOut.mockReset()
+      mocks.track.mockReset()
     },
   }
 })
@@ -68,6 +71,8 @@ vi.mock('@/hooks/useAuth', async () => {
       ),
   }
 })
+
+vi.mock('@/lib/analytics', () => ({ track: h.mocks.track }))
 
 import { AuthPage, sanitizeRedirectPath } from './AuthPage'
 
@@ -302,6 +307,8 @@ describe('AuthPage — login', () => {
     await waitFor(() => expect(pathTerakhir()).toBe('/'))
     // Bukan halaman register → tanpa toast "Akun berhasil dibuat."
     expect(screen.queryByText('Akun berhasil dibuat.')).toBeNull()
+    // Analytics T4-08: login BUKAN sign_up.
+    expect(h.mocks.track).not.toHaveBeenCalledWith('sign_up')
   })
 
   it('kembali ke tujuan asal yang aman (`/history`)', async () => {
@@ -383,6 +390,10 @@ describe('AuthPage — register', () => {
     expect(await screen.findByText('Akun berhasil dibuat.')).toBeTruthy()
     await waitFor(() => expect(pathTerakhir()).toBe('/'))
     expect(h.mocks.signUp).toHaveBeenCalledWith('baru@contoh.com', 'password123')
+    // Analytics T4-08: sign_up dicatat SETELAH session aktif
+    // (TECH_SPEC §11.1) — tanpa props/PII.
+    expect(h.mocks.track).toHaveBeenCalledWith('sign_up')
+    expect(h.mocks.track).toHaveBeenCalledTimes(1)
   })
 
   it('register dengan email confirmation → kartu "Cek email Anda"', async () => {
@@ -401,6 +412,9 @@ describe('AuthPage — register', () => {
     expect(kartu.textContent).toContain('Kami mengirim tautan verifikasi ke baru@contoh.com.')
     // Tidak ada redirect saat menunggu verifikasi.
     expect(h.mocks.signUp).toHaveBeenCalledTimes(1)
+    // Analytics T4-08: session BELUM aktif (menunggu verifikasi)
+    // → sign_up belum dicatat (§11.1).
+    expect(h.mocks.track).not.toHaveBeenCalledWith('sign_up')
   })
 
   it('kartu verifikasi: "Kembali ke Masuk" mengembalikan ke form mode login', async () => {

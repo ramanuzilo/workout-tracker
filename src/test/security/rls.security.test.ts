@@ -447,4 +447,38 @@ describe.skipIf(!lengkap)('RLS dua akun — TECH_SPEC §12.3', () => {
       expect(data, 'tanpa policy SELECT, baris tidak boleh terbaca').toHaveLength(0)
     },
   )
+
+  it.skipIf(!analyticsAda)(
+    '§11.1 — A insert event miliknya sendiri → SUKSES (policy analytics_insert_own)',
+    async () => {
+      const { error } = await A.client.from('analytics_events').insert({
+        user_id: A.userId,
+        event: 'set_logged',
+        props: { trackingType: 'weighted' },
+      })
+      expect(error, JSON.stringify(error)).toBeNull()
+
+      // Bersihkan lewat policy analytics_delete_own (insert + delete
+      // tanpa SELECT — id tidak terbaca, jadi filter event + user).
+      const { error: eHapus } = await A.client
+        .from('analytics_events')
+        .delete()
+        .eq('event', 'set_logged')
+        .eq('user_id', A.userId)
+      expect(eHapus, JSON.stringify(eHapus)).toBeNull()
+    },
+  )
+
+  it.skipIf(!analyticsAda)(
+    '§11.1 — A insert event dengan user_id B → DITOLAK RLS (with check 42501)',
+    async () => {
+      const { error } = await A.client.from('analytics_events').insert({
+        user_id: B.userId,
+        event: 'sign_up',
+        props: {},
+      })
+      expect(error, 'insert lintas user harus ditolak').not.toBeNull()
+      expect(error?.code).toBe('42501')
+    },
+  )
 })

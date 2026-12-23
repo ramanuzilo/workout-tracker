@@ -33,6 +33,12 @@ const h = vi.hoisted(() => ({
   muat: vi.fn(),
   /** `getPreviousSets` (T2-20, §6.5) — diatur per test. */
   riwayat: vi.fn(),
+  /** `track` analytics (T4-08) — diatur per test. */
+  track: vi.fn(),
+}))
+
+vi.mock('@/lib/analytics', () => ({
+  track: h.track,
 }))
 
 vi.mock('@/hooks/useExercises', () => ({
@@ -162,6 +168,7 @@ beforeEach(() => {
   h.simpan.mockResolvedValue('uuid-tes')
   h.muat.mockResolvedValue(SESI_EDIT)
   h.riwayat.mockResolvedValue(RIWAYAT)
+  h.track.mockResolvedValue(undefined)
   localStorage.clear()
 })
 
@@ -1030,5 +1037,120 @@ describe('WorkoutEditorPage — copy previous O02 (T2-20, §6.5)', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Coba lagi' }))
     expect(await within(dialog).findByText('Terakhir: 5 Des 2026')).toBeTruthy()
+  })
+})
+
+// ============================================================
+// Analytics (T4-08, TECH_SPEC §11.2) — event terpicu, props
+// minimal TANPA PII, dan fire-and-forget (track tidak di-await
+// pada alur save).
+// ============================================================
+describe('WorkoutEditorPage — analytics (T4-08)', () => {
+  const tombolSimpan = () => screen.getAllByRole('button', { name: /Simpan (Workout|Perubahan)/ })
+  const tambahBench = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+  const propsDari = (event: string) =>
+    (h.track.mock.calls.find((c) => c[0] === event) ?? [])[1] as
+      | Record<string, unknown>
+      | undefined
+
+  it('mount mode create → workout_started (sekali, tanpa props)', () => {
+    buka('/workout/new')
+
+    expect(h.track).toHaveBeenCalledWith('workout_started')
+    expect(h.track).toHaveBeenCalledTimes(1)
+  })
+
+  it('mount mode edit → TANPA workout_started', async () => {
+    buka('/workout/sesi-edit-1/edit')
+
+    await screen.findByRole('heading', { level: 1, name: 'Edit Workout' })
+    expect(h.track).not.toHaveBeenCalledWith('workout_started')
+  })
+
+  it('pilih exercise → exercise_added {category} — tanpa nama exercise (no PII)', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    expect(h.track).toHaveBeenCalledWith('exercise_added', { category: 'weight_training' })
+    expect(Object.keys(propsDari('exercise_added') ?? {})).toEqual(['category'])
+  })
+
+  it('Tambah Set → set_logged {trackingType} — tanpa nilai beban/reps (no PII)', async () => {
+    const user = userEvent.setup()
+    buka()
+    await tambahBench(user)
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Set' }))
+
+    expect(h.track).toHaveBeenCalledWith('set_logged', { trackingType: 'weighted' })
+    expect(Object.keys(propsDari('set_logged') ?? {})).toEqual(['trackingType'])
+  })
+
+  it('save sukses create → workout_saved {exerciseCount, setCount, isEdit:false} + FIRE-AND-FORGET', async () => {
+    const user = userEvent.setup()
+    // track yang TIDAK PERNAH selesai → navigasi tidak boleh menunggunya.
+    h.track.mockReturnValue(new Promise(() => {}))
+    buka()
+    await tambahBench(user)
+    await user.type(screen.getAllByLabelText('Reps set 1')[0] as HTMLInputElement, '10')
+    await user.type(screen.getAllByLabelText('Beban (kg) set 1')[0] as HTMLInputElement, '40')
+
+    await user.click(tombolSimpan()[0])
+
+    // Save tetap selesai walau insert analytics masih tertunda.
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(screen.getByText('Detail sesi')).toBeTruthy()
+    expect(h.track).toHaveBeenCalledWith('workout_saved', {
+      exerciseCount: 1,
+      setCount: 1,
+      isEdit: false,
+    })
+    expect(Object.keys(propsDari('workout_saved') ?? {})).toEqual([
+      'exerciseCount',
+      'setCount',
+      'isEdit',
+    ])
+  })
+
+  it('save sukses edit → workout_saved isEdit:true (tanpa PII — nama/beban tidak ikut)', async () => {
+    const user = userEvent.setup()
+    buka('/workout/sesi-edit-1/edit')
+    await screen.findByRole('heading', { level: 1, name: 'Edit Workout' })
+
+    await user.click(tombolSimpan()[0])
+
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(h.track).toHaveBeenCalledWith('workout_saved', {
+      exerciseCount: 2,
+      setCount: 3,
+      isEdit: true,
+    })
+    const props = propsDari('workout_saved') ?? {}
+    expect(props).not.toHaveProperty('name')
+    expect(props).not.toHaveProperty('notes')
+    expect(JSON.stringify(props)).not.toMatch(/Push Day|Catatan/)
+  })
+
+  it('save GAGAL → workout_saved TIDAK terpicu', async () => {
+    const user = userEvent.setup()
+    h.simpan.mockRejectedValue(
+      new AppError('network', 'Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    )
+    buka()
+    await tambahBench(user)
+    await user.type(screen.getAllByLabelText('Reps set 1')[0] as HTMLInputElement, '10')
+    await user.type(screen.getAllByLabelText('Beban (kg) set 1')[0] as HTMLInputElement, '40')
+
+    await user.click(tombolSimpan()[0])
+
+    expect(
+      await screen.findByText('Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    ).toBeTruthy()
+    expect(h.track).not.toHaveBeenCalledWith('workout_saved', expect.anything())
   })
 })

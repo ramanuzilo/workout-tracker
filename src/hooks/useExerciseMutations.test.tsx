@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   updateExercise: vi.fn(),
   deleteExercise: vi.fn(),
   listExercises: vi.fn(),
+  /** `track` analytics (T4-08). */
+  track: vi.fn(),
 }))
 
 vi.mock('@/features/exercises/api', () => ({
@@ -27,6 +29,8 @@ vi.mock('@/features/exercises/api', () => ({
   deleteExercise: h.deleteExercise,
   listExercises: h.listExercises,
 }))
+
+vi.mock('@/lib/analytics', () => ({ track: h.track }))
 
 import { jumlahPendengarExerciseList, subscribeExerciseList } from '@/features/exercises/invalidation'
 import { useExerciseMutations } from './useExerciseMutations'
@@ -66,6 +70,7 @@ beforeEach(() => {
   h.updateExercise.mockResolvedValue(BARU)
   h.deleteExercise.mockResolvedValue(undefined)
   h.listExercises.mockResolvedValue([])
+  h.track.mockResolvedValue(undefined)
 })
 
 describe('useExerciseMutations — loading per aksi §8.4', () => {
@@ -212,5 +217,73 @@ describe('useExerciseMutations — error & resetError §6.7', () => {
 
     act(() => result.current.resetError())
     expect(result.current.error).toBeNull()
+  })
+})
+
+// ============================================================
+// Analytics (T4-08, TECH_SPEC §11.2): event dicatat SETELAH
+// mutasi sukses, props minimal tanpa PII (hanya tipe/kategori).
+// ============================================================
+describe('useExerciseMutations — analytics (T4-08)', () => {
+  it('create sukses → exercise_created {category, trackingType}; gagal → tidak terpicu', async () => {
+    const { result } = renderHook(() => useExerciseMutations())
+
+    await act(async () => {
+      await result.current.createExercise(INPUT)
+    })
+    expect(h.track).toHaveBeenCalledWith('exercise_created', {
+      category: 'weight_training',
+      trackingType: 'weighted',
+    })
+
+    h.createExercise.mockRejectedValue(GALAT)
+    await act(async () => {
+      await result.current.createExercise(INPUT).catch(() => undefined)
+    })
+    // Hanya 1 panggilan — mutasi gagal tidak mencatat event.
+    expect(h.track).toHaveBeenCalledTimes(1)
+  })
+
+  it('update sukses → exercise_updated {category, trackingType} — tanpa nama (no PII)', async () => {
+    const { result } = renderHook(() => useExerciseMutations())
+
+    await act(async () => {
+      await result.current.updateExercise('c1', INPUT)
+    })
+
+    expect(h.track).toHaveBeenCalledWith('exercise_updated', {
+      category: 'weight_training',
+      trackingType: 'weighted',
+    })
+    const props = h.track.mock.calls[0][1] as Record<string, unknown>
+    expect(Object.keys(props)).not.toContain('name')
+  })
+
+  it('delete sukses → exercise_deleted tanpa props; gagal → tidak terpicu', async () => {
+    const { result } = renderHook(() => useExerciseMutations())
+
+    await act(async () => {
+      await result.current.deleteExercise('c1')
+    })
+    expect(h.track).toHaveBeenCalledWith('exercise_deleted')
+
+    h.deleteExercise.mockRejectedValue(GALAT)
+    await act(async () => {
+      await result.current.deleteExercise('c1').catch(() => undefined)
+    })
+    expect(h.track).toHaveBeenCalledTimes(1)
+  })
+
+  it('track tidak di-await (fire-and-forget) — mutasi tetap selesai walau track tertunda', async () => {
+    h.track.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useExerciseMutations())
+
+    await act(async () => {
+      await result.current.createExercise(INPUT)
+    })
+
+    expect(result.current.creating).toBe(false)
+    expect(result.current.error).toBeNull()
+    expect(h.track).toHaveBeenCalledWith('exercise_created', expect.anything())
   })
 })

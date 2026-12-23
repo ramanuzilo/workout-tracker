@@ -21,6 +21,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { track } from '@/lib/analytics'
 
 type Mode = 'login' | 'register'
 
@@ -145,7 +146,13 @@ export function AuthPage() {
     }
     if (loading || sudahPindah.current) return
     sudahPindah.current = true
-    if (mode === 'register') success('Akun berhasil dibuat.')
+    if (mode === 'register') {
+      success('Akun berhasil dibuat.')
+      // Analytics (T4-08): sign_up dicatat SETELAH session aktif
+      // (TECH_SPEC §11.1 catatan — sebelumnya auth.uid() belum ada).
+      // Fire-and-forget: kegagalan tidak memblokir redirect.
+      void track('sign_up')
+    }
     navigate(tujuan, { replace: true })
   }, [session, loading, mode, tujuan, navigate, success])
 
