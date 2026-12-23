@@ -888,6 +888,40 @@ describe('WorkoutEditorPage — mode edit (T2-17, §6.6/§6.11)', () => {
     expect(h.muat).toHaveBeenCalledTimes(2)
   })
 
+  it('Coba lagi muat → banner TETAP + tombol loading selama retry; sukses → hilang (§11.9, T4-06)', async () => {
+    const user = userEvent.setup()
+    // Retry yang belum selesai (promise ditahan) → banner wajib tetap
+    // tampil dengan tombol loading, bukan menghilang (§11.9).
+    let selesai: (s: typeof SESI_EDIT) => void = () => {}
+    h.muat
+      .mockRejectedValueOnce(
+        new AppError('network', 'Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            selesai = resolve
+          }),
+      )
+    buka('/workout/abc123/edit')
+
+    expect(
+      await screen.findByText('Koneksi bermasalah. Periksa internet lalu coba lagi.'),
+    ).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Coba lagi' }))
+
+    const tombol = await screen.findByRole('button', { name: 'Coba lagi' })
+    // Efek muat (`epochMuat` → `statusMuat: 'memuat'`) baru diproses
+    // render berikutnya — tunggu hingga tombol benar-benar loading.
+    await waitFor(() => expect(tombol.getAttribute('aria-busy')).toBe('true'))
+    expect(screen.getByText('Koneksi bermasalah. Periksa internet lalu coba lagi.')).toBeTruthy()
+
+    // Retry sukses → banner hilang, form tampil.
+    selesai(SESI_EDIT)
+    expect(await screen.findByLabelText('Nama workout')).toBeTruthy()
+    expect(screen.queryByText('Koneksi bermasalah. Periksa internet lalu coba lagi.')).toBeNull()
+  })
+
   it('draft edit ≠ baseline data server → banner §6.5 pada key `:{sessionId}`', async () => {
     localStorage.setItem(keyEdit(), JSON.stringify({ ...DRAFT_EDIT, name: 'Draft Edit' }))
     const user = userEvent.setup()

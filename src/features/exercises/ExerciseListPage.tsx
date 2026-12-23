@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
+import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useExerciseMutations } from '@/hooks/useExerciseMutations'
 import { useExercises } from '@/hooks/useExercises'
 import { AppError } from '@/lib/errors'
@@ -137,10 +138,15 @@ export function ExerciseListPage() {
     if (window.matchMedia('(min-width: 768px)').matches) searchRef.current?.focus()
   }, [])
 
-  const error = daftar.error ?? hitung.error
+  // T4-06 (§11.9): `useAsync` menghapus error BEGITU refetch mulai —
+  // banner wajib bertahan selama retry & tombol jadi loading. Konteks
+  // = pencarian + filter; berubah → pesan retry lama gugur (§11.8).
+  const errDaftar = useBannerRetry(daftar, `${search}|${ownership}`)
+  const errHitung = useBannerRetry(hitung, null)
+  const error = errDaftar.error ?? errHitung.error
   const refetchBersama = () => {
-    hitung.refetch()
-    daftar.refetch()
+    errHitung.retry()
+    errDaftar.retry()
   }
 
   const resetFilter = () => {
@@ -292,10 +298,17 @@ export function ExerciseListPage() {
         </Button>
       </div>
 
-      {/* Error memuat = banner + Coba lagi (§6.12 state), bukan kartu. */}
+      {/* Error memuat = banner + Coba lagi (§6.12 state), bukan kartu.
+          Selama retry banner TETAP tampil & tombol loading (§11.9). */}
       {error && (
         <div className="mb-4">
-          <Banner action={{ label: 'Coba lagi', onClick: refetchBersama }}>
+          <Banner
+            action={{
+              label: 'Coba lagi',
+              onClick: refetchBersama,
+              loading: errDaftar.loading || errHitung.loading,
+            }}
+          >
             Daftar exercise gagal dimuat.
           </Banner>
         </div>

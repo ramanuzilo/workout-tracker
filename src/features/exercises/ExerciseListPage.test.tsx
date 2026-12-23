@@ -15,7 +15,7 @@
 // membedakan keduanya lewat argumen `undefined`.
 // ============================================================
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -328,6 +328,46 @@ describe('ExerciseListPage — loading & error (§6.12, T2-03)', () => {
 
     expect(refetchDaftar).toHaveBeenCalledTimes(1)
     expect(refetchHitung).toHaveBeenCalledTimes(1)
+  })
+
+  it('Coba lagi → banner TETAP selama retry + tombol loading; sukses → hilang (§11.9, T4-06)', () => {
+    const refetchDaftar = vi.fn()
+    // Error dibuat SEKALI di luar mock — identitas stabil agar efek
+    // `[state.error]` di useBannerRetry tidak berputar (pola T3-08).
+    const err = new AppError('network', 'Koneksi bermasalah.')
+    atur(
+      st(null, { error: err, refetch: refetchDaftar }),
+      st(SELURUH, { refetch: vi.fn() }),
+    )
+
+    // Pohon baru tiap render ulang — pola HistoryPage T3-08.
+    const buatPohon = () => (
+      <MemoryRouter initialEntries={['/exercises']}>
+        <ToastProvider>
+          <ExerciseListPage />
+        </ToastProvider>
+      </MemoryRouter>
+    )
+    const { rerender } = render(buatPohon())
+    expect(screen.getByRole('alert').textContent).toContain('Daftar exercise gagal dimuat.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(refetchDaftar).toHaveBeenCalledTimes(1)
+
+    // useAsync masuk loading dan menghapus error — banner wajib
+    // bertahan dengan tombol loading, bukan menghilang (§11.9).
+    atur(st(null, { loading: true, refetch: refetchDaftar }), st(SELURUH))
+    rerender(buatPohon())
+    expect(screen.getByRole('alert').textContent).toContain('Daftar exercise gagal dimuat.')
+    expect(screen.getByRole('button', { name: 'Coba lagi' }).getAttribute('aria-busy')).toBe(
+      'true',
+    )
+
+    // Retry sukses → banner hilang dan daftar tampil.
+    atur(st([BENCH], { refetch: refetchDaftar }))
+    rerender(buatPohon())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Bench Press')).toBeTruthy()
   })
 })
 

@@ -218,6 +218,39 @@ describe('SessionDetailPage — state (§11, §6.6)', () => {
     expect(await screen.findByRole('heading', { name: 'Push Day' })).toBeTruthy()
     expect(h.muat).toHaveBeenCalledTimes(2)
   })
+
+  it('Coba lagi → banner TETAP selama retry + tombol loading; sukses → hilang (§11.9, T4-06)', async () => {
+    // Retry yang belum selesai (promise ditahan) → banner wajib tetap
+    // tampil dengan tombol loading, bukan menghilang (§11.9).
+    let selesai: (s: WorkoutSession) => void = () => {}
+    h.muat
+      .mockRejectedValueOnce(
+        new AppError('network', 'Tidak dapat terhubung. Periksa koneksi internet Anda.'),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<WorkoutSession>((resolve) => {
+            selesai = resolve
+          }),
+      )
+    buka()
+
+    expect(
+      await screen.findByText('Tidak dapat terhubung. Periksa koneksi internet Anda.'),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+
+    const tombol = await screen.findByRole('button', { name: 'Coba lagi' })
+    expect(tombol.getAttribute('aria-busy')).toBe('true')
+    expect(
+      screen.getByText('Tidak dapat terhubung. Periksa koneksi internet Anda.'),
+    ).toBeTruthy()
+
+    // Retry sukses → banner hilang, data tampil.
+    selesai(SESI)
+    expect(await screen.findByRole('heading', { name: 'Push Day' })).toBeTruthy()
+    expect(screen.queryByText('Tidak dapat terhubung. Periksa koneksi internet Anda.')).toBeNull()
+  })
 })
 
 describe('SessionDetailPage — aksi (§6.6)', () => {

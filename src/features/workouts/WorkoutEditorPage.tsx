@@ -231,12 +231,29 @@ export function WorkoutEditorPage() {
   // --- Muat data edit (T2-17, §6.6) ---
   // `epochMuat` naik untuk memuat ulang setelah gagal (**Coba lagi**).
   const [epochMuat, setEpochMuat] = useState(0)
+
+  // T4-06 (§11.8): pindah ke sesi lain → pesan error muat lama gugur.
+  // `epochMuat` tidak menyentuh pesan agar banner bertahan selama
+  // retry (§11.9).
+  const idSebelumnya = useRef<string | null>(null)
+  useEffect(() => {
+    const idKini = id ?? null
+    if (idSebelumnya.current !== idKini) {
+      idSebelumnya.current = idKini
+      setErrorMuat(null)
+    }
+  }, [id])
+
   useEffect(() => {
     if (mode === 'create' || !id) return undefined
     let batal = false
+    // T4-06 (§11.9): retry setelah gagal wajib kembali ke `memuat`
+    // → banner bertahan dengan tombol loading + skeleton muncul.
+    setStatusMuat('memuat')
     getWorkoutSession(id)
       .then((sesi) => {
         if (batal) return
+        setErrorMuat(null)
         // Normalisasi (§8.5 `turunkanUrut`) SEBELUM jadi baseline:
         // DB menyimpan `exercise_order` 1-based (constraint > 0,
         // §5.3) sedangkan state editor 0-based. Tanpa ini, draft
@@ -260,6 +277,7 @@ export function WorkoutEditorPage() {
         const e = err instanceof AppError ? err : mapSupabaseError(err)
         if (e.code === 'not_found') {
           // Tidak ada / RLS menyembunyikan sesi orang lain (§6.11).
+          setErrorMuat(null)
           setStatusMuat('tidakDitemukan')
         } else {
           setErrorMuat(e)
@@ -582,6 +600,23 @@ export function WorkoutEditorPage() {
             <h1 className="text-xl font-bold text-ink">{judul}</h1>
           </header>
 
+          {/* Gagal muat selain tidak-ditampilkan (jaringan, dll.):
+              pesan ramah §6.7 + muat ulang. Selama retry banner TETAP
+              tampil & tombol loading, bukan menghilang (§11.9, T4-06). */}
+          {errorMuat && (statusMuat === 'gagal' || statusMuat === 'memuat') && (
+            <div className="mb-4">
+              <Banner
+                action={{
+                  label: 'Coba lagi',
+                  onClick: () => setEpochMuat((n) => n + 1),
+                  loading: statusMuat === 'memuat',
+                }}
+              >
+                {errorMuat.userMessage}
+              </Banner>
+            </div>
+          )}
+
           {/* Memuat (§11.3): skeleton bentuk akhir + pengumuman
               status — tanpa spinner full-page. */}
           {statusMuat === 'memuat' && (
@@ -596,16 +631,6 @@ export function WorkoutEditorPage() {
               ikon + judul + alasan singkat, TANPA detail teknis. */}
           {statusMuat === 'tidakDitemukan' && (
             <LayarTidakDitemukan onHistory={() => navigate('/history')} />
-          )}
-
-          {/* Gagal muat selain tidak-ditampilkan (jaringan, dll.):
-              pesan ramah §6.7 + muat ulang. */}
-          {statusMuat === 'gagal' && errorMuat && (
-            <Banner
-              action={{ label: 'Coba lagi', onClick: () => setEpochMuat((n) => n + 1) }}
-            >
-              {errorMuat.userMessage}
-            </Banner>
           )}
         </div>
       </div>

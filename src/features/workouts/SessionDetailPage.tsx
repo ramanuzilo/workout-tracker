@@ -91,6 +91,18 @@ export function SessionDetailPage() {
   /** Naik untuk memuat ulang setelah gagal (**Coba lagi**). */
   const [epochMuat, setEpochMuat] = useState(0)
 
+  // T4-06 (§11.8): pindah ke sesi lain → pesan error lama gugur.
+  // Dijalankan SEBELUM efek muat; `epochMuat` tidak menyentuh pesan
+  // agar banner bertahan selama retry (§11.9).
+  const idSebelumnya = useRef<string | null>(null)
+  useEffect(() => {
+    const idKini = id ?? null
+    if (idSebelumnya.current !== idKini) {
+      idSebelumnya.current = idKini
+      setErrorMuat(null)
+    }
+  }, [id])
+
   useEffect(() => {
     if (!id) {
       // Route selalu menyediakan `id`; defensif → layar 404.
@@ -103,6 +115,7 @@ export function SessionDetailPage() {
       .then((data) => {
         if (batal) return
         setSesi(data)
+        setErrorMuat(null)
         setStatusMuat('siap')
       })
       .catch((err: unknown) => {
@@ -110,6 +123,7 @@ export function SessionDetailPage() {
         const e = err instanceof AppError ? err : mapSupabaseError(err)
         if (e.code === 'not_found') {
           // Tidak ada / RLS menyembunyikan sesi orang lain (§6.11).
+          setErrorMuat(null)
           setStatusMuat('tidakDitemukan')
         } else {
           setErrorMuat(e)
@@ -185,6 +199,24 @@ export function SessionDetailPage() {
           <h1 className="text-xl font-bold text-ink">Detail Workout</h1>
         </header>
 
+        {/* Gagal muat selain tidak-ditampilkan (§6.6 "Error"):
+            pesan ramah §6.7 + **Coba lagi** (muat ulang). Selama retry
+            banner TETAP tampil & tombol loading — bukan menghilang
+            (§11.9, T4-06). */}
+        {errorMuat && (statusMuat === 'gagal' || statusMuat === 'memuat') && (
+          <div className="mb-4">
+            <Banner
+              action={{
+                label: 'Coba lagi',
+                onClick: () => setEpochMuat((n) => n + 1),
+                loading: statusMuat === 'memuat',
+              }}
+            >
+              {errorMuat.userMessage}
+            </Banner>
+          </div>
+        )}
+
         {/* Memuat (§11.3 "Detail: skeleton header + 2 kartu"):
             skeleton bentuk akhir + pengumuman status. */}
         {statusMuat === 'memuat' && (
@@ -197,16 +229,6 @@ export function SessionDetailPage() {
 
         {statusMuat === 'tidakDitemukan' && (
           <LayarTidakDitemukan onHistory={() => navigate('/history')} />
-        )}
-
-        {/* Gagal muat selain tidak-ditampilkan (§6.6 "Error"):
-            pesan ramah §6.7 + **Coba lagi** (muat ulang). */}
-        {statusMuat === 'gagal' && errorMuat && (
-          <Banner
-            action={{ label: 'Coba lagi', onClick: () => setEpochMuat((n) => n + 1) }}
-          >
-            {errorMuat.userMessage}
-          </Banner>
         )}
       </div>
     )
