@@ -18,7 +18,7 @@
 // - tooltip kustom token tema (§9.3/§9.7)
 // ============================================================
 
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@/types/domain'
 import { bongkarUkuranChart, pasangUkuranChart } from '@/test/chart-jsdom'
@@ -147,10 +147,47 @@ describe('Heatmap Aktivitas — sel, aria-label, nada (keputusan user)', () => {
     ;[sel12, sel13, sel14].forEach((s) => expect(s.className).toContain('bg-[var(--color-primary)]'))
   })
 
-  it('mode strip (≤42 titik): tepat 1 baris', () => {
+  it('periode 7 hari → grid 3 baris pola 3-3-1, tinggi baris h-14 (sentuhan akhir)', () => {
     render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
     const grid = screen.getByRole('grid')
-    expect(within(grid).getAllByRole('row')).toHaveLength(1)
+    const baris = within(grid).getAllByRole('row')
+    expect(baris).toHaveLength(3)
+    // Pola 3-3-1: baris 3 hanya 1 sel data + 2 aria-hidden.
+    const data = (r: HTMLElement) =>
+      within(r).getAllByRole('gridcell', { hidden: true }).filter((c) => !c.hasAttribute('aria-hidden'))
+    expect(data(baris[0])).toHaveLength(3)
+    expect(data(baris[1])).toHaveLength(3)
+    expect(data(baris[2])).toHaveLength(1)
+    baris.forEach((r) => expect(r.className).toContain('h-14'))
+  })
+
+  it('tooltip muncul saat sel DITEKAN (mobile); tekan lagi untuk tutup', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+    expect(screen.queryByTestId('tooltip-heatmap')).toBeNull()
+
+    const sel = screen.getByRole('gridcell', { name: '13 Des 2026: 2 workout' })
+    fireEvent.click(sel)
+    const tooltip = screen.getByTestId('tooltip-heatmap')
+    expect(tooltip.textContent).toContain('13 Des 2026')
+    expect(tooltip.textContent).toContain('2 workout')
+    expect(tooltip.getAttribute('role')).toBe('status')
+    expect(sel.getAttribute('aria-selected')).toBe('true')
+
+    // Tekan sel yang sama → tutup.
+    fireEvent.click(sel)
+    expect(screen.queryByTestId('tooltip-heatmap')).toBeNull()
+  })
+
+  it('legend nada menempel pojok kiri bawah kartu (absolute — tidak ikut tinggi heatmap)', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+    const skala = screen.getByRole('list', { name: 'Skala jumlah workout per titik' })
+    expect(skala.className).toContain('absolute')
+    expect(skala.className).toContain('bottom-3')
+    expect(skala.className).toContain('left-4')
+    // Kartu heatmap jadi positioned ancestor untuk legend.
+    expect(
+      screen.getByRole('region', { name: 'Aktivitas' }).className,
+    ).toContain('relative')
   })
 
   it('mode grid (harian >42 titik): 7 baris + sel di luar rentang aria-hidden', () => {

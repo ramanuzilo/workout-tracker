@@ -35,6 +35,7 @@
 // - Tinggi tetap: aktivitas 112 px, volume 180 px (compact, mobile).
 // ============================================================
 
+import { useState } from 'react'
 import {
   CartesianGrid,
   Line,
@@ -102,17 +103,20 @@ function levelNada(jumlah: number): 0 | 1 | 2 {
   return jumlah === 1 ? 1 : 2
 }
 
-/** Label tanggal di bawah heatmap: awal, tengah, akhir (dedupe). */
-function labelBawah(titik: TitikActivity[], mode: 'strip' | 'grid'): string[] {
+/** Label tanggal di bawah heatmap: awal, tengah, akhir (dedupe) —
+ *  generik untuk semua pola (strip 3-3-1 / 6-per-baris / grid 7). */
+function labelBawah(titik: TitikActivity[]): string[] {
   if (titik.length === 0) return []
-  let indeks: number[]
-  if (mode === 'strip') {
-    indeks = [0, Math.floor((titik.length - 1) / 2), titik.length - 1]
-  } else {
-    const kolom = Math.ceil(titik.length / 7)
-    indeks = [0, Math.floor((kolom - 1) / 2) * 7, Math.min((kolom - 1) * 7, titik.length - 1)]
-  }
+  const indeks = [0, Math.floor((titik.length - 1) / 2), titik.length - 1]
   return [...new Set(indeks)].map((i) => formatTanggalPendek(titik[i].tanggal))
+}
+
+/** Tinggi baris per pola heatmap (sentuhan akhir 24 Des 2026). */
+function tinggiBaris(grid: { mode: string; kolom: number }): string {
+  if (grid.mode === 'strip') return 'h-6'
+  if (grid.kolom >= 7) return 'h-3' // grid 7 baris gaya GitHub
+  if (grid.kolom >= 6) return 'h-9' // 30 hari → 6/baris
+  return 'h-14' // 7 hari → pola 3-3-1, sel besar
 }
 
 // ------------------------------------------------------------
@@ -167,6 +171,15 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
   const adaBeban = items.some((s) => s.volume !== null)
   const adaTanpaBeban = items.some((s) => s.volume === null)
 
+  // Sentuhan akhir 24 Des 2026: tooltip saat sel DITEKAN (mobile —
+  // hover tidak ada). Derivasi → otomatis reset saat periode ganti
+  // (tanggal lama tak ada lagi di deret).
+  const [selTekan, setSelTekan] = useState<TitikActivity | null>(null)
+  const selAktif =
+    selTekan && aktivitas.titik.some((t) => t.tanggal === selTekan.tanggal)
+      ? selTekan
+      : null
+
   // Dot seri hanya bila titik sedikit; penanda SELALU tampil.
   const dotSerif = volume.length <= MAKS_DOT
 
@@ -183,7 +196,7 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
       {/* 1. Aktivitas — heatmap: nada = jumlah workout per hari. */}
       <section
         aria-label="Aktivitas"
-        className="rounded-card border border-line bg-surface p-4"
+        className="relative rounded-card border border-line bg-surface p-4"
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ink">Aktivitas</h2>
@@ -192,7 +205,10 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
           </span>
         </div>
         {adaWorkout ? (
-          <div data-testid="heatmap-aktivitas" className="space-y-2">
+          /* pb-7 → ruang legend absolute di pojok kiri bawah kartu
+             (sentuhan akhir 24 Des 2026: legend tidak ikut tinggi
+             heatmap). */
+          <div data-testid="heatmap-aktivitas" className="space-y-2 pb-7">
             <div
               role="grid"
               aria-label={`Heatmap ${
@@ -204,7 +220,7 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
                 <div
                   key={ri}
                   role="row"
-                  className={`grid gap-[2px] ${grid.mode === 'strip' ? 'h-6' : 'h-3'}`}
+                  className={`grid gap-[2px] ${tinggiBaris(grid)}`}
                   style={{ gridTemplateColumns: `repeat(${Math.max(baris.length, 1)}, minmax(0, 1fr))` }}
                 >
                   {baris.map((sel, ci) =>
@@ -213,10 +229,29 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
                         key={ci}
                         role="gridcell"
                         aria-label={`${formatDateID(sel.tanggal)}: ${sel.jumlah} workout`}
+                        aria-selected={selAktif?.tanggal === sel.tanggal}
                         title={`${formatDateID(sel.tanggal)} — ${sel.jumlah} workout`}
                         data-level={levelNada(sel.jumlah)}
-                        className={`rounded-[2px] bg-[var(--color-primary)] ${
+                        tabIndex={0}
+                        onClick={() =>
+                          setSelTekan(
+                            selAktif?.tanggal === sel.tanggal ? null : sel,
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setSelTekan(
+                              selAktif?.tanggal === sel.tanggal ? null : sel,
+                            )
+                          }
+                        }}
+                        className={`cursor-pointer rounded-[2px] bg-[var(--color-primary)] ${
                           OPACITY_LEVEL[levelNada(sel.jumlah)]
+                        } ${
+                          selAktif?.tanggal === sel.tanggal
+                            ? 'ring-2 ring-[var(--color-text)]'
+                            : ''
                         }`}
                       />
                     ) : (
@@ -229,15 +264,29 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
 
             {/* Label tanggal subset (awal–tengah–akhir). */}
             <div className="flex justify-between text-[10px] tabular-nums text-ink-muted">
-              {labelBawah(aktivitas.titik, grid.mode).map((t) => (
+              {labelBawah(aktivitas.titik).map((t) => (
                 <span key={t}>{t}</span>
               ))}
             </div>
 
-            {/* Skala nada — warna bukan satu-satunya pembeda: setiap
-                sel punya aria-label jumlah workout (§2.3 aturan). */}
+            {/* Tooltip saat ditekan (mobile) — role status agar
+                screen reader ikut mengumumkan (§2.3). */}
+            {selAktif && (
+              <p
+                role="status"
+                data-testid="tooltip-heatmap"
+                className="w-fit rounded-control border border-line bg-surface px-2 py-1 text-xs tabular-nums text-ink shadow-raised"
+              >
+                {formatDateID(selAktif.tanggal)} · {selAktif.jumlah} workout
+              </p>
+            )}
+
+            {/* Skala nada — MENEMPEL pojok kiri bawah kartu (absolute,
+                tidak ikut tinggi heatmap — sentuhan akhir 24 Des 2026).
+                Warna bukan satu-satunya pembeda: setiap sel punya
+                aria-label jumlah workout (§2.3 aturan). */}
             <ul
-              className="flex items-center gap-3 text-[10px] text-ink-muted"
+              className="absolute bottom-3 left-4 flex items-center gap-3 text-[10px] text-ink-muted"
               aria-label="Skala jumlah workout per titik"
             >
               {[0, 1, 2].map((lvl) => (

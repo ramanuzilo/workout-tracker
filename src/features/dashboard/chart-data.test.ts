@@ -124,16 +124,49 @@ describe("titikActivity — periode 'all' (tanpa rentang)", () => {
   })
 })
 
-describe('gridAktivitas — mode strip vs grid (heatmap GitHub)', () => {
-  it('≤ MAKS_STRIP titik harian → strip 1 baris tanpa null', () => {
-    const items = Array.from({ length: 5 }, (_, i) => sesi(`s${i}`, `2026-12-1${i}`))
-    const aktivitas = titikActivity(items, { from: '2026-12-10', to: '2026-12-18' })
+describe('gridAktivitas — pola per periode (sentuhan akhir 24 Des 2026)', () => {
+  it('periode 7 hari (≤7 titik) → grid 3 kolom, pola 3-3-1 row-major', () => {
+    const items = Array.from({ length: 7 }, (_, i) => sesi(`s${i}`, `2026-12-1${i}`)) // 10–16 Des
+    const aktivitas = titikActivity(items, { from: '2026-12-10', to: '2026-12-16' })
+    expect(aktivitas.titik).toHaveLength(7)
     const grid = gridAktivitas(aktivitas)
 
-    expect(MAKS_STRIP).toBeGreaterThanOrEqual(aktivitas.titik.length)
+    expect(grid.mode).toBe('grid')
+    expect(grid.kolom).toBe(3)
+    expect(grid.baris).toHaveLength(3)
+    expect(grid.baris.map((b) => b.filter((s) => s !== null).length)).toEqual([3, 3, 1])
+    // Row-major: baris 1 = titik 0–2, baris 2 = 3–5, baris 3 = 6.
+    expect(grid.baris[0][0]).toEqual(aktivitas.titik[0])
+    expect(grid.baris[1][0]).toEqual(aktivitas.titik[3])
+    expect(grid.baris[2][0]).toEqual(aktivitas.titik[6])
+    // Sel luar pola = null (dirender aria-hidden).
+    expect(grid.baris[2][1]).toBeNull()
+    expect(grid.baris[2][2]).toBeNull()
+  })
+
+  it('periode 30 hari (8–30 titik) → grid 6 kolom, 5 baris penuh', () => {
+    const items = [sesi('a', '2026-12-18')]
+    const aktivitas = titikActivity(items, { from: '2026-11-19', to: '2026-12-18' })
+    expect(aktivitas.titik).toHaveLength(30) // 19–30 Nov (12) + 1–18 Des (18)
+    const grid = gridAktivitas(aktivitas)
+
+    expect(grid.mode).toBe('grid')
+    expect(grid.kolom).toBe(6)
+    expect(grid.baris).toHaveLength(5)
+    expect(grid.baris.every((b) => b.every((s) => s !== null))).toBe(true)
+    expect(grid.baris[0][0]).toEqual(aktivitas.titik[0])
+    expect(grid.baris[4][5]).toEqual(aktivitas.titik[29]) // row-major terakhir
+  })
+
+  it('31–MAKS_STRIP titik harian → strip 1 baris (perilaku lama tetap)', () => {
+    const items = [sesi('a', '2026-12-18')]
+    const aktivitas = titikActivity(items, { from: '2026-11-07', to: '2026-12-18' })
+    expect(aktivitas.titik).toHaveLength(MAKS_STRIP) // 24 + 18 = 42 hari
+    const grid = gridAktivitas(aktivitas)
+
     expect(grid.mode).toBe('strip')
     expect(grid.baris).toHaveLength(1)
-    expect(grid.baris[0]).toHaveLength(9)
+    expect(grid.baris[0]).toHaveLength(MAKS_STRIP)
     expect(grid.baris[0].every((s) => s !== null)).toBe(true)
   })
 
@@ -155,6 +188,7 @@ describe('gridAktivitas — mode strip vs grid (heatmap GitHub)', () => {
     const grid = gridAktivitas(aktivitas)
 
     expect(grid.mode).toBe('grid')
+    expect(grid.kolom).toBe(8)
     expect(grid.baris).toHaveLength(7)
     // 50 titik → 8 kolom; baris 0 terisi penuh (8 sel), baris 1–6
     // berisi 7 sel + 1 sel kosong (null) di kolom terakhir.
@@ -170,7 +204,7 @@ describe('gridAktivitas — mode strip vs grid (heatmap GitHub)', () => {
 
   it('tanpa titik → strip kosong (tanpa error)', () => {
     const grid = gridAktivitas({ titik: [], satuan: 'hari' })
-    expect(grid).toEqual({ mode: 'strip', baris: [[]] })
+    expect(grid).toEqual({ mode: 'strip', kolom: 0, baris: [[]] })
   })
 })
 

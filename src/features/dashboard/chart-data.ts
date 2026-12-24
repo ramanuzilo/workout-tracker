@@ -128,6 +128,8 @@ export type ModeHeatmap = 'strip' | 'grid'
 
 export interface GridAktivitas {
   mode: ModeHeatmap
+  /** Jumlah kolom grid (menentukan tinggi baris & orientasi). */
+  kolom: number
   /**
    * Baris → sel. `null` = sel di luar rentang (grid mode — dirender
    * `aria-hidden`, bukan data). Strip selalu tepat 1 baris tanpa null.
@@ -135,27 +137,46 @@ export interface GridAktivitas {
   baris: (TitikActivity | null)[][]
 }
 
+/** Susun row-major (baca kiri→kanan, atas→bawah) untuk pola kecil. */
+function susunRowMajor(titik: TitikActivity[], kolom: number): GridAktivitas {
+  const jumlahBaris = Math.ceil(titik.length / kolom)
+  const baris: (TitikActivity | null)[][] = Array.from({ length: jumlahBaris }, () =>
+    Array<TitikActivity | null>(kolom).fill(null),
+  )
+  titik.forEach((t, i) => {
+    baris[Math.floor(i / kolom)][i % kolom] = t
+  })
+  return { mode: 'grid', kolom, baris }
+}
+
 /**
- * Susun titik aktivitas untuk heatmap:
- * - bucket mingguan ATAU ≤ `MAKS_STRIP` titik → **strip** 1 baris;
- * - selain itu → **grid** 7 baris (baris = hari ke-0..6, kolom =
- *   minggu ke-n — kolom-major: titik[i] → baris `i % 7`, kolom
- *   `floor(i / 7)`), mirip kontribusi GitHub tapi relatif ke `from`.
+ * Susun titik aktivitas untuk heatmap (sentuhan akhir 24 Des 2026 —
+ * keputusan user):
+ * - periode **7 hari** (≤ 7 titik) → **grid 3 kolom, pola 3-3-1**
+ *   (row-major — sel besar, terbaca sekali pandang);
+ * - periode **30 hari** (8–30 titik) → **grid 6 kolom** (30 hari =
+ *   5 baris penuh);
+ * - **31–42 titik** → **strip** 1 baris (perilaku lama dipertahankan);
+ * - **> 42 titik harian** → **grid 7 baris** kolom-major gaya GitHub
+ *   (baris = hari ke-0..6, titik[i] → baris `i % 7`);
+ * - **bucket mingguan** (`'all'` > 180 hari) → strip.
  */
 export function gridAktivitas(a: AktivitasPeriode): GridAktivitas {
   const { titik, satuan } = a
-  if (titik.length === 0) return { mode: 'strip', baris: [[]] }
-  if (satuan === 'minggu' || titik.length <= MAKS_STRIP) {
-    return { mode: 'strip', baris: [titik] }
-  }
-  const kolom = Math.ceil(titik.length / 7)
+  if (titik.length === 0) return { mode: 'strip', kolom: 0, baris: [[]] }
+  if (satuan === 'minggu') return { mode: 'strip', kolom: titik.length, baris: [titik] }
+  const n = titik.length
+  if (n <= 7) return susunRowMajor(titik, 3)
+  if (n <= 30) return susunRowMajor(titik, 6)
+  if (n <= MAKS_STRIP) return { mode: 'strip', kolom: n, baris: [titik] }
+  const kolom = Math.ceil(n / 7)
   const baris: (TitikActivity | null)[][] = Array.from({ length: 7 }, () =>
     Array<TitikActivity | null>(kolom).fill(null),
   )
   titik.forEach((t, i) => {
     baris[i % 7][Math.floor(i / 7)] = t
   })
-  return { mode: 'grid', baris }
+  return { mode: 'grid', kolom, baris }
 }
 
 // ------------------------------------------------------------
