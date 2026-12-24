@@ -108,6 +108,13 @@ describe('DashboardCharts — dua kartu grafik (revisi 24 Des 2026)', () => {
     render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
     expect(screen.getByText('Workout per hari')).toBeTruthy()
   })
+
+  it('desktop: dua chart dalam satu baris (md:grid-cols-2) — sentuhan akhir 24 Des', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+    const wadah = screen.getByTestId('grafik-dashboard')
+    expect(wadah.className).toContain('grid')
+    expect(wadah.className).toContain('md:grid-cols-2')
+  })
 })
 
 describe('Heatmap Aktivitas — sel, aria-label, nada (keputusan user)', () => {
@@ -211,6 +218,9 @@ describe('Line Volume per hari — token, gap, penanda (§7.1, §9.7)', () => {
     const penanda = container.querySelectorAll('[data-testid="penanda-tanpa-beban"]')
     expect(penanda).toHaveLength(1) // hanya 15 Des
     expect(penanda[0].tagName.toLowerCase()).toBe('circle')
+    // Ukuran sama dengan dot seri (r 2.5) — hanya outline (sentuhan
+    // akhir 24 Des 2026), bukan lingkaran besar.
+    expect(penanda[0].getAttribute('r')).toBe('2.5')
     // Hanya 2 seri garis (wt + cal) — tidak ada garis "0 kg".
     expect(container.querySelectorAll('path.recharts-line-curve')).toHaveLength(2)
   })
@@ -326,6 +336,20 @@ describe('TooltipVolume — split kategori + penanda (§7.1)', () => {
     )
     expect(screen.getByText('Tanpa beban eksternal')).toBeTruthy()
     expect(screen.queryByText(/kg/)).toBeNull()
+  })
+
+  it('campur (ber-beban + tanpa load) → kategori TETAP tampil + baris tanpa beban (sentuhan akhir)', () => {
+    render(
+      <TooltipVolume
+        active
+        payload={[
+          { payload: { date: '2026-12-15', wt: 600, cal: 100, tanpaBeban: true } },
+        ]}
+      />,
+    )
+    expect(screen.getByText('Weight training: 600 kg')).toBeTruthy()
+    expect(screen.getByText('Calisthenics: 100 kg')).toBeTruthy()
+    expect(screen.getByText('Tanpa beban eksternal')).toBeTruthy()
   })
 
   it('kategori null (tanpa load) → baris kategori itu tidak ditampilkan', () => {

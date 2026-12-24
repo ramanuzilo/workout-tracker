@@ -132,19 +132,17 @@ export function TooltipVolume({
   return (
     <div className="rounded-control border border-line bg-surface px-2 py-1 text-xs text-ink shadow-raised">
       <p className="font-medium">{formatDateID(baris.date)}</p>
-      {baris.tanpaBeban ? (
+      {/* Sentuhan akhir 24 Des 2026: kategori TETAP tampil walau
+          hari itu juga punya sesi tanpa load — "Tanpa beban" hanya
+          baris TAMBAHAN, bukan pengganti. */}
+      {baris.wt !== null && (
+        <p className="tabular-nums">Weight training: {formatNumberID(baris.wt)} kg</p>
+      )}
+      {baris.cal !== null && (
+        <p className="tabular-nums">Calisthenics: {formatNumberID(baris.cal)} kg</p>
+      )}
+      {baris.tanpaBeban && (
         <p className="text-ink-muted">Tanpa beban eksternal</p>
-      ) : (
-        <>
-          {baris.wt !== null && (
-            <p className="tabular-nums">
-              Weight training: {formatNumberID(baris.wt)} kg
-            </p>
-          )}
-          {baris.cal !== null && (
-            <p className="tabular-nums">Calisthenics: {formatNumberID(baris.cal)} kg</p>
-          )}
-        </>
       )}
     </div>
   )
@@ -177,8 +175,11 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
   // di-clone Recharts untuk SETIAP titik — termasuk yang null.
   const tanggalTanpaBeban = volume.filter((t) => t.tanpaBeban).map((t) => t.date)
 
+  // Sentuhan akhir 24 Des 2026: dua chart satu baris di desktop
+  // (≥ md), tetap bertumpuk di mobile. Kartu stretch → tinggi
+  // seragam sejajar.
   return (
-    <div className="mt-4 space-y-3" data-testid="grafik-dashboard">
+    <div className="mt-4 grid gap-3 md:grid-cols-2" data-testid="grafik-dashboard">
       {/* 1. Aktivitas — heatmap: nada = jumlah workout per hari. */}
       <section
         aria-label="Aktivitas"
@@ -289,7 +290,7 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
             <li className="flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full border-2 border-[var(--color-text-muted)] bg-surface"
+                className="h-1.5 w-1.5 rounded-full border border-[var(--color-text-muted)] bg-surface"
               />
               Tanpa beban
             </li>
@@ -367,13 +368,13 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
                   key={tgl}
                   x={tgl}
                   y={0}
+                  r={2.5}
                   shape={
                     <circle
                       data-testid="penanda-tanpa-beban"
-                      r={4}
                       fill="var(--color-surface)"
                       stroke="var(--color-text-muted)"
-                      strokeWidth={2}
+                      strokeWidth={1.5}
                     />
                   }
                 />
