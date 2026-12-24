@@ -26,6 +26,13 @@ export default defineConfig({
     // localStorage yang tidak ada di environment node.
     environment: 'node',
     include: ['src/**/*.security.test.ts'],
+    // SEMUA file security berjalan BERURUTAN (bukan paralel):
+    // setiap file memakai akun uji yang sama dan `bersihkanSisaData`
+    // menghapus SEMUA data prefix `RLS-TEST`/`rls-test` milik akun
+    // tersebut. Bila file berjalan paralel, cleanup satu file
+    // menghapus data yang sedang dipakai test di file lain
+    // (dipicu saat T4-10 menambah file ke-3 — constraint.security).
+    fileParallelism: false,
     // Belum ada test security (ditambahkan di T1-19); konfigurasi
     // tetap valid & `npm run test:security` tetap dapat dijalankan.
     passWithNoTests: true,
