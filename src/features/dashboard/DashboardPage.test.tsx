@@ -194,7 +194,8 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
 
     expect(screen.getByText('Push Day')).toBeTruthy()
     expect(screen.getByText('Pull Day')).toBeTruthy()
-    expect(screen.getByText('1.700 kg')).toBeTruthy()
+    // Chip Volume angka polos — satuan di label (revisi poin 2).
+    expect(screen.getByText('1.700')).toBeTruthy()
 
     const lihatSemua = screen.getByRole('link', { name: 'Lihat semua' })
     expect(lihatSemua.getAttribute('href')).toBe('/history')

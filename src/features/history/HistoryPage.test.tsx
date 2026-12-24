@@ -137,14 +137,18 @@ describe('HistoryPage — daftar & pengelompokan (T3-02)', () => {
     expect(hrefItem()).toEqual(['/workout/s1', '/workout/s2', '/workout/s3'])
   })
 
-  it('anatomi item: nama, tanggal, meta, volume + chevron', () => {
+  it('anatomi item: judul+tanggal kiri, 3 chip Volume/Exercise/Set + chevron (revisi poin 2)', () => {
     renderHalaman()
 
     expect(screen.getByText('Push Day')).toBeTruthy()
     expect(screen.getByText('18 Des 2026')).toBeTruthy()
-    // dua item pertama berbagi meta sama → pakai getAll
-    expect(screen.getAllByText('2 exercise · 4 set').length).toBeGreaterThan(0)
-    expect(screen.getByText('1.700 kg')).toBeTruthy()
+    // Chip metrik gaya history_card.png — label di atas, angka polos
+    // (unit di label "Volume (kg)" — konsisten revisi sumbu Y poin 5).
+    expect(screen.getAllByText('Volume (kg)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('1.700').length).toBeGreaterThan(0)
+    expect(screen.queryByText('1.700 kg')).toBeNull()
+    expect(screen.getAllByText('Exercise').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Set').length).toBeGreaterThan(0)
     // volume null → N/A (bukan 0)
     expect(screen.getByText('N/A')).toBeTruthy()
     // chevron dekoratif (aria-hidden) — tidak ikut terbaca

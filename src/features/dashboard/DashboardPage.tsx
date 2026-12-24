@@ -23,8 +23,9 @@
 // - daftar **Workout terakhir**: maks 3 item terbaru DALAM periode
 //   (revisi user 24 Des 2026 — sebelumnya 5; §9.2 ganti periode
 //   memuat ulang angka DAN daftar); seluruh
-//   kartu → Session Detail; item memakai `HistoryItem` (§9.2
-//   "item sama dengan SessionCard di History, versi ringkas")
+//   kartu → Session Detail; item memakai `HistoryItem` (§9.2 — satu
+//   komponen dengan History, gaya `history_card.png` revisi poin 2:
+//   judul+tanggal, chip Volume (kg)/Exercise/Set, chevron)
 // - **grafik** (revisi user 24 Des 2026 — putaran 2: heatmap +
 //   line; UI_UX_SPEC §6.2 lama melarang chart di Dashboard →
 //   dokumen disesuaikan): dua kartu di atas "Workout terakhir" —
