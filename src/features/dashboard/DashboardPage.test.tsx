@@ -204,15 +204,15 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     expect(await screen.findByText('DETAIL_s1')).toBeTruthy()
   })
 
-  it('chip seragam — minWidth volume = angka terpanjang, kolom sejajar (revisi poin 2)', () => {
+  it('chip TETAP ukuran maksimal dari awal — vol 6ch, kolom sejajar (revisi poin 2)', () => {
     renderDashboard()
 
-    // Volume terpanjang "1.700" → 5ch seragam di 3 item.
+    // Konstanta LEBAR_CHIP — seragam & stabil walau data berganti.
     expect(
       screen
         .getAllByText('Volume (kg)')
         .map((e) => (e.parentElement as HTMLElement).style.minWidth),
-    ).toEqual(['5ch', '5ch', '5ch'])
+    ).toEqual(['6ch', '6ch', '6ch'])
   })
 
   it('maksimal 3 item walau data lebih banyak (revisi user 24 Des 2026)', () => {

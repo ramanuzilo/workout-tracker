@@ -66,7 +66,7 @@ import { useHistory, useSessionCount } from '@/hooks/useHistory'
 import { formatMonthID, rentangHariTerakhir } from '@/lib/date'
 import type { ListSessionsResult } from '@/features/history/api'
 import type { SessionSummary } from '@/types/domain'
-import { HistoryItem, hitungLebarChip } from './components/HistoryItem'
+import { HistoryItem } from './components/HistoryItem'
 
 /** Ukuran halaman — default §6.6 (30). */
 const HAL = 30
@@ -137,9 +137,6 @@ export function HistoryPage() {
   // Akumulasi halaman: halaman pertama mengganti, halaman
   // berikutnya menambah — tidak ada data yang hilang saat pagination.
   const [daftar, setDaftar] = useState<SessionSummary[]>([])
-  // Lebar chip seragam = angka terpanjang seluruh daftar — kolom
-  // Volume/Exercise/Set sejajar antar item (revisi poin 2).
-  const lebarChip = hitungLebarChip(daftar)
   const [offset, setOffset] = useState(0)
 
   // Filter tanggal (T3-03): default 30 hari (§6.7). `preset` = chip
@@ -369,7 +366,7 @@ export function HistoryPage() {
               </h2>
               <ul className="space-y-3">
                 {grup.items.map((s) => (
-                  <HistoryItem key={s.id} session={s} lebar={lebarChip} />
+                  <HistoryItem key={s.id} session={s} />
                 ))}
               </ul>
             </section>

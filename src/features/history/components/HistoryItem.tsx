@@ -74,32 +74,21 @@ export interface LebarChip {
   set: number
 }
 
-/** Hitung lebar chip = string terpanjang tiap kolom pada `items`. */
-export function hitungLebarChip(items: SessionSummary[]): LebarChip {
-  const lebar: LebarChip = { vol: 0, ex: 0, set: 0 }
-  for (const s of items) {
-    const vol = s.volume === null ? 'N/A' : formatNumberID(s.volume)
-    lebar.vol = Math.max(lebar.vol, vol.length)
-    lebar.ex = Math.max(lebar.ex, String(s.exerciseCount).length)
-    lebar.set = Math.max(lebar.set, String(s.setCount).length)
-  }
-  return lebar
-}
+/** Lebar chip TETAP per kolom (ch) — sudah ukuran maksimal dari
+ *  awal, tidak bergantung angka data yang tampil (revisi poin 2):
+ *  - vol 6ch → menampung hingga `99.999` (angka lebih panjang tetap
+ *    aman — chip hanya melebar, tidak pernah memotong);
+ *  - ex/set 2ch → hingga `99` (label umumnya sudah lebih lebar). */
+export const LEBAR_CHIP: LebarChip = { vol: 6, ex: 2, set: 2 }
 
 export interface HistoryItemProps {
   session: SessionSummary
-  /**
-   * Lebar chip (dalam `ch`) per kolom = string terpanjang di seluruh
-   * daftar — diseragamkan agar kolom Volume/Exercise/Set sejajar
-   * antar item (revisi poin 2 lanjutan). Default: dari sesi ini saja.
-   */
-  lebar?: LebarChip
 }
 
-export function HistoryItem({ session, lebar }: HistoryItemProps) {
+export function HistoryItem({ session }: HistoryItemProps) {
   // Angka polos — satuan sudah ada di label chip "Volume (kg)".
   const volume = session.volume === null ? 'N/A' : formatNumberID(session.volume)
-  const w = lebar ?? hitungLebarChip([session])
+  const w = LEBAR_CHIP
 
   return (
     <li className="min-w-0">
@@ -114,7 +103,8 @@ export function HistoryItem({ session, lebar }: HistoryItemProps) {
           </p>
         </div>
 
-        {/* Tengah: 3 chip metrik — lebar seragam (kolom sejajar). */}
+        {/* Tengah: 3 chip metrik — lebar TETAP max dari awal (kolom
+            sejajar, tidak berubah saat data bertambah). */}
         <div className="flex shrink-0 items-center gap-1.5">
           <Chip label="Volume (kg)" nilai={volume} minWidth={w.vol} />
           <Chip label="Exercise" nilai={String(session.exerciseCount)} minWidth={w.ex} />
