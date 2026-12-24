@@ -309,12 +309,15 @@ export function DashboardPage() {
           ) : (
             <>
               {/* Kartu ringkasan — TIDAK interaktif (§6.2); mobile:
-                  hero penuh + 2 kolom, desktop 3 sejajar dgn volume
-                  lebih lebar (§9.2). */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+                  hero penuh + 2 kolom. Desktop (revisi user 24 Des
+                  2026): TOTAL VOLUME = ½ kontainer — LEBAR SAMA
+                  PERSIS dengan card chart Aktivitas (grid `gap-3`
+                  2 kolom yang sama); Workout & Set menempel di
+                  kolom kanan (§9.2). */}
+              <div className="grid grid-cols-2 gap-3">
                 <SummaryCard
                   hero
-                  className="col-span-2 sm:col-span-1"
+                  className="col-span-2 md:col-span-1"
                   label="TOTAL VOLUME"
                   value={
                     data.volume === null
@@ -332,11 +335,17 @@ export function DashboardPage() {
                       : undefined
                   }
                 />
-                <SummaryCard
-                  label="Workout"
-                  value={formatNumberID(data.sessionCount)}
-                />
-                <SummaryCard label="Set" value={formatNumberID(data.setCount)} />
+                {/* Kolom kanan (desktop): Workout + Set sejajar —
+                    pasangan setengah kontainer yang sama dengan
+                    Total Volume di kiri. Mobile: 2 kolom seperti
+                    sebelumnya. */}
+                <div className="col-span-2 grid grid-cols-2 gap-3 md:col-span-1">
+                  <SummaryCard
+                    label="Workout"
+                    value={formatNumberID(data.sessionCount)}
+                  />
+                  <SummaryCard label="Set" value={formatNumberID(data.setCount)} />
+                </div>
               </div>
 
               {/* Grafik (revisi user 24 Des 2026): SELALU tampil

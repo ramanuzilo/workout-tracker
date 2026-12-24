@@ -4,15 +4,21 @@
 // REVISI POIN 2 — 24 Des 2026: style `docs/history_card.png`,
 // berlaku juga di Dashboard (§9.2 "item sama dengan SessionCard"))
 //
-// Anatomi BARU (revisi poin 2 — horizontal, satu baris):
-//   kiri   — nama sesi tebal maks 2 baris + tanggal `5 Des 2026`
-//   tengah — 3 CHIP berbingkai: "Volume (kg)" / "Exercise" / "Set"
-//            (label kecil abu di atas, angka bold di bawah)
-//   kanan  — chevron ›
+// Anatomi (revisi poin 2 — 24 Des 2026):
+//   DESKTOP (≥md, 1 baris):
+//     kiri   — nama sesi tebal maks 2 baris + tanggal `5 Des 2026`
+//     tengah — 3 CHIP berbingkai: "Volume (kg)" / "Exercise" / "Set"
+//              (label kecil abu di atas, angka bold di bawah)
+//     kanan  — chevron ›
+//   MOBILE (2 baris — revisi user 24 Des 2026):
+//     baris 1 — "Judul Workout"  …  "tanggal" (sejajar)
+//     baris 2 — [volume] [exercise] [set]  … chevron (ujung kanan)
 //
 // - Volume angka POLOS di chip (unit di label "Volume (kg)" —
 //   konsisten revisi sumbu Y poin 5); `null` → `N/A` (§7.1/§7.6 —
 //   null ≠ 0, jangan tampilkan 0 kg).
+// - Chip lebar TETAP `LEBAR_CHIP` (maksimal dari awal, tidak ikut
+//   data) — kolom sejajar & stabil antar item.
 // - Seluruh item adalah target tap (`Link` penuh) — tanpa tombol
 //   kecil di dalamnya; menu hapus TIDAK di list (§6.7, hapus di
 //   Session Detail).
@@ -25,8 +31,11 @@ import { formatNumberID } from '@/lib/calculations'
 import { formatDateID } from '@/lib/date'
 import type { SessionSummary } from '@/types/domain'
 
+// Mobile: kolom (baris 1 = judul+tanggal, baris 2 = chips+chevron);
+// desktop ≥md: baris tunggal seperti `history_card.png`.
 const KELAS_LINK = [
-  'flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3',
+  'flex min-w-0 flex-col gap-2 rounded-card border border-line bg-surface px-4 py-3',
+  'md:flex-row md:items-center md:gap-3',
   'transition-colors hover:border-primary hover:text-primary',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
 ].join(' ')
@@ -93,25 +102,35 @@ export function HistoryItem({ session }: HistoryItemProps) {
   return (
     <li className="min-w-0">
       <Link to={`/workout/${session.id}`} className={KELAS_LINK}>
-        {/* Kiri: judul (maks 2 baris §6.7) + tanggal. */}
-        <div className="min-w-0 flex-1">
+        {/* Baris 1 (mobile): judul kiri + tanggal kanan sejajar —
+            desktop: blok kiri bertumpuk (judul maks 2 baris §6.7 +
+            tanggal), `md:flex-1` mendorong chips ke tengah. */}
+        <div className="flex min-w-0 items-baseline justify-between gap-3 md:block md:flex-1">
           <p className="line-clamp-2 break-words font-semibold text-ink">
             {session.name}
           </p>
-          <p className="mt-0.5 text-sm text-ink-muted">
+          <p className="shrink-0 text-sm text-ink-muted md:mt-0.5">
             {formatDateID(session.workoutDate)}
           </p>
         </div>
 
-        {/* Tengah: 3 chip metrik — lebar TETAP max dari awal (kolom
-            sejajar, tidak berubah saat data bertambah). */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Chip label="Volume (kg)" nilai={volume} minWidth={w.vol} />
-          <Chip label="Exercise" nilai={String(session.exerciseCount)} minWidth={w.ex} />
-          <Chip label="Set" nilai={String(session.setCount)} minWidth={w.set} />
-        </div>
+        {/* Baris 2 (mobile): 3 chip metrik (lebar TETAP max dari
+            awal, kolom sejajar) + chevron di ujung kanan; desktop:
+            wrapper `contents` → chips & chevron jadi anak langsung
+            baris (tengah & kanan, seperti `history_card.png`). */}
+        <div className="flex w-full items-center justify-between gap-1.5 md:contents">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Chip label="Volume (kg)" nilai={volume} minWidth={w.vol} />
+            <Chip
+              label="Exercise"
+              nilai={String(session.exerciseCount)}
+              minWidth={w.ex}
+            />
+            <Chip label="Set" nilai={String(session.setCount)} minWidth={w.set} />
+          </div>
 
-        {IKON_CHEVRON}
+          {IKON_CHEVRON}
+        </div>
       </Link>
     </li>
   )
