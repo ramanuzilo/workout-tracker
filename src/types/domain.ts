@@ -72,6 +72,14 @@ export interface SessionSummary {
   exerciseCount: number
   setCount: number
   volume: number | null
+  /**
+   * Volume sesi terpecah per kategori exercise (revisi user 24 Des
+   * 2026 — grafik Dashboard). `null` bila TIDAK ADA exercise kategori
+   * ini dengan external load (§7.1 — `null` ≠ `0`). Kedua field
+   * `null` ⇔ `volume` `null`.
+   */
+  volumeWeightTraining: number | null
+  volumeCalisthenics: number | null
 }
 
 export interface PreviousSet {

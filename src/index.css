@@ -35,6 +35,10 @@
   --color-focus: #353b34;
   --color-overlay: rgba(15, 23, 42, 0.35);
   --color-chart-grid: #d9d7cf;
+  /* Seri grafik Dashboard (revisi user 24 Des 2026): membedakan
+     weight training vs calisthenics pada grafik volume. */
+  --color-chart-wt: #353b34;
+  --color-chart-cal: #9a6224;
 }
 
 [data-theme='dark'] {
@@ -62,6 +66,9 @@
   --color-focus: #c9dcb4;
   --color-overlay: rgba(0, 0, 0, 0.65);
   --color-chart-grid: #3b4633;
+  /* Seri grafik Dashboard — hue sama, versi redup/terang (§2.3). */
+  --color-chart-wt: #c9dcb4;
+  --color-chart-cal: #d6b173;
 }
 
 /* ============================================================

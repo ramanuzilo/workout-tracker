@@ -45,6 +45,13 @@ export interface RingkasanPeriode extends Agregasi {
   period: DashboardPeriod
   /** Cap 5.000 tercapai → UI wajib menampilkan banner batas (§8.4). */
   truncated: boolean
+  /**
+   * Seluruh sesi dalam periode (terurut tanggal terbaru, ≤ cap §8.4)
+   * — sumber data grafik Dashboard (revisi user 24 Des 2026:
+   * aktivitas + volume per workout). Agregasi dihitung dari daftar
+   * ini, jadi tidak ada query tambahan.
+   */
+  items: SessionSummary[]
 }
 
 /**
@@ -104,5 +111,5 @@ export async function hitungPeriode(
     offset += HAL_SUMMARY
   }
 
-  return { period, ...agregasiRingkasan(items), truncated }
+  return { period, ...agregasiRingkasan(items), truncated, items }
 }

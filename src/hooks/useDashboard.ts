@@ -21,7 +21,7 @@
 import { hitungPeriode } from '@/features/dashboard/api'
 import { countSessions } from '@/features/history/api'
 import { useAsync, type AsyncState } from '@/hooks/useAsync'
-import type { DashboardPeriod } from '@/types/domain'
+import type { DashboardPeriod, SessionSummary } from '@/types/domain'
 
 export interface DashboardSummary {
   period: DashboardPeriod
@@ -35,6 +35,11 @@ export interface DashboardSummary {
   hasAnyData: boolean
   /** Ada sesi pada periode aktif. */
   hasDataInPeriod: boolean
+  /**
+   * Seluruh sesi dalam periode — sumber grafik Dashboard
+   * (revisi user 24 Des 2026). Terurut tanggal terbaru.
+   */
+  items: SessionSummary[]
 }
 
 /**

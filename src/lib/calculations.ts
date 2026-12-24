@@ -13,7 +13,7 @@
 // Semua fungsi murni (tanpa I/O) agar mudah diuji §12.1.
 // ============================================================
 
-import type { ProgressPoint, WorkoutSet } from '@/types/domain'
+import type { ExerciseCategory, ProgressPoint, WorkoutSet } from '@/types/domain'
 
 /** Pembulatan 2 desimal aman terhadap error floating point. */
 export function round2(value: number): number {
@@ -56,6 +56,35 @@ export function sessionVolume(entries: { sets: WorkoutSet[] }[]): number | null 
     }
   }
   return hasAny ? round2(total) : null
+}
+
+/**
+ * Volume satu sesi terpecah per kategori exercise (revisi user
+ * 24 Des 2026 — grafik Dashboard: batang terpisah weight training
+ * vs calisthenics).
+ *
+ * Aturan per kategori mengikuti `sessionVolume` §7.1: Σ exercise
+ * volume yang punya external load; bila tidak ada satu pun → `null`
+ * (bukan 0). Kedua kategori `null` ⇔ `sessionVolume` `null`.
+ */
+export function volumePerKategori(entries: {
+  category: ExerciseCategory
+  sets: WorkoutSet[]
+}[]): { weightTraining: number | null; calisthenics: number | null } {
+  const hitung = (kategori: ExerciseCategory): number | null => {
+    let total = 0
+    let hasAny = false
+    for (const entry of entries) {
+      if (entry.category !== kategori) continue
+      const vol = exerciseVolume(entry.sets)
+      if (vol !== null) {
+        total += vol
+        hasAny = true
+      }
+    }
+    return hasAny ? round2(total) : null
+  }
+  return { weightTraining: hitung('weight_training'), calisthenics: hitung('calisthenics') }
 }
 
 /**

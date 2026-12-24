@@ -38,14 +38,22 @@ function sesi(
   workoutDate: string,
   over: Partial<SessionSummary> = {},
 ): SessionSummary {
+  const gabung = {
+    exerciseCount: 2,
+    setCount: 4,
+    volume: 1700 as number | null,
+    ...over,
+  }
   return {
     id,
     name,
     workoutDate,
-    exerciseCount: 2,
-    setCount: 4,
-    volume: 1700,
-    ...over,
+    ...gabung,
+    // Kategori turunan dari volume (default: weight training).
+    volumeWeightTraining:
+      'volumeWeightTraining' in over ? over.volumeWeightTraining ?? null : gabung.volume,
+    volumeCalisthenics:
+      'volumeCalisthenics' in over ? over.volumeCalisthenics ?? null : null,
   }
 }
 

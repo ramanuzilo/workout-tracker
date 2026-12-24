@@ -3,9 +3,12 @@
 //
 // Kontrak `listSessions(options)` (§6.6):
 // - Query ringan: `select('id, name, workout_date,
-//   workout_exercises(id, workout_sets(reps, weight))')` — nested
-//   select dua level; urutan anak TIDAK diandalkan karena agregasi
-//   (exerciseCount, setCount, volume) komutatif terhadap urutan.
+//   workout_exercises(exercises(category), workout_sets(reps,
+//   weight))')` — nested select tiga level; kategori exercise ikut
+//   dipilih agar sesi dapat dipecah per kategori pada grafik
+//   Dashboard (revisi user 24 Des 2026). Urutan anak TIDAK
+//   diandalkan karena agregasi (exerciseCount, setCount, volume)
+//   komutatif terhadap urutan.
 // - Urut `workout_date desc` lalu `created_at desc` (sesuai index
 //   `(user_id, workout_date desc, created_at desc)` §6.1).
 // - Ambil `limit + 1` baris via `range(offset, offset + limit)`;
@@ -23,10 +26,10 @@
 //   bisa memakai backend tiruan tanpa mengubah kontrak.
 // ============================================================
 
-import { sessionVolume } from '@/lib/calculations'
+import { sessionVolume, volumePerKategori } from '@/lib/calculations'
 import { mapSupabaseError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
-import type { SessionSummary } from '@/types/domain'
+import type { ExerciseCategory, SessionSummary } from '@/types/domain'
 
 /** Client app (§6.1) — default semua fungsi API. */
 type Klien = typeof supabase
@@ -59,7 +62,13 @@ interface SesiRow {
   name: string
   workout_date: string
   workout_exercises:
-    | { workout_sets: { reps: number; weight: number }[] }[]
+    | {
+        // Banyak-ke-satu → objek; `null` hanya bila baris exercise
+        // hilang (FK longgar) — kategori tak diketahui → fallback
+        // `weight_training` (kategori bawaan produk).
+        exercises: { category: string } | null
+        workout_sets: { reps: number; weight: number }[]
+      }[]
     | null
 }
 
@@ -68,12 +77,14 @@ export function keSummary(row: SesiRow): SessionSummary {
   const entries = (row.workout_exercises ?? []).map((we) => ({
     // `set_number` tidak ikut terpilih; nomor urut array cukup untuk
     // tipe `WorkoutSet` dan tidak memengaruhi volume/count (§7).
+    category: (we.exercises?.category ?? 'weight_training') as ExerciseCategory,
     sets: (we.workout_sets ?? []).map((set, i) => ({
       setNumber: i + 1,
       reps: set.reps,
       weight: set.weight,
     })),
   }))
+  const perKategori = volumePerKategori(entries)
   return {
     id: row.id,
     name: row.name,
@@ -81,6 +92,8 @@ export function keSummary(row: SesiRow): SessionSummary {
     exerciseCount: entries.length,
     setCount: entries.reduce((n, e) => n + e.sets.length, 0),
     volume: sessionVolume(entries),
+    volumeWeightTraining: perKategori.weightTraining,
+    volumeCalisthenics: perKategori.calisthenics,
   }
 }
 
@@ -101,7 +114,7 @@ export async function listSessions(
   let query = klien
     .from('workout_sessions')
     .select(
-      'id, name, workout_date, workout_exercises(id, workout_sets(reps, weight))',
+      'id, name, workout_date, workout_exercises(exercises(category), workout_sets(reps, weight))',
     )
     .order('workout_date', { ascending: false })
     .order('created_at', { ascending: false })

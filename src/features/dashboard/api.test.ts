@@ -190,10 +190,12 @@ describe('agregasiRingkasan — volume & 0 (T3-04)', () => {
       {
         id: 'a', name: 'A', workoutDate: '2026-12-18',
         exerciseCount: 1, setCount: 3, volume: null,
+        volumeWeightTraining: null, volumeCalisthenics: null,
       },
       {
         id: 'b', name: 'B', workoutDate: '2026-12-17',
         exerciseCount: 2, setCount: 5, volume: null,
+        volumeWeightTraining: null, volumeCalisthenics: null,
       },
     ])
 
@@ -202,9 +204,9 @@ describe('agregasiRingkasan — volume & 0 (T3-04)', () => {
 
   it('campuran (null + bernilai) → jumlahkan yang bernilai saja', () => {
     const hasil = agregasiRingkasan([
-      { id: 'a', name: 'A', workoutDate: '2026-12-18', exerciseCount: 1, setCount: 2, volume: 1700 },
-      { id: 'b', name: 'B', workoutDate: '2026-12-17', exerciseCount: 1, setCount: 4, volume: null },
-      { id: 'c', name: 'C', workoutDate: '2026-12-16', exerciseCount: 1, setCount: 1, volume: 860 },
+      { id: 'a', name: 'A', workoutDate: '2026-12-18', exerciseCount: 1, setCount: 2, volume: 1700, volumeWeightTraining: 1700, volumeCalisthenics: null },
+      { id: 'b', name: 'B', workoutDate: '2026-12-17', exerciseCount: 1, setCount: 4, volume: null, volumeWeightTraining: null, volumeCalisthenics: null },
+      { id: 'c', name: 'C', workoutDate: '2026-12-16', exerciseCount: 1, setCount: 1, volume: 860, volumeWeightTraining: 860, volumeCalisthenics: null },
     ])
 
     expect(hasil).toEqual({ sessionCount: 3, setCount: 7, volume: 2560 })
@@ -220,7 +222,7 @@ describe('agregasiRingkasan — volume & 0 (T3-04)', () => {
 
   it('0 workout & 0 set tetap angka 0 — bukan null/undefined', () => {
     const hasil = agregasiRingkasan([
-      { id: 'a', name: 'A', workoutDate: '2026-12-18', exerciseCount: 0, setCount: 0, volume: null },
+      { id: 'a', name: 'A', workoutDate: '2026-12-18', exerciseCount: 0, setCount: 0, volume: null, volumeWeightTraining: null, volumeCalisthenics: null },
     ])
     expect(hasil.sessionCount).toBe(1)
     expect(hasil.setCount).toBe(0) // 0 sah, tetap 0

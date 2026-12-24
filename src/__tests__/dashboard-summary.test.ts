@@ -134,6 +134,7 @@ describe("hitungPeriode 'all' — penjumlahan seluruh riwayat (T3-04)", () => {
       setCount: 0,
       volume: null,
       truncated: false,
+      items: [],
     })
   })
 })

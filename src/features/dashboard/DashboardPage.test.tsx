@@ -47,14 +47,23 @@ function sesi(
   workoutDate: string,
   over: Partial<SessionSummary> = {},
 ): SessionSummary {
+  const gabung = {
+    exerciseCount: 2,
+    setCount: 4,
+    volume: 1700 as number | null,
+    ...over,
+  }
   return {
     id,
     name,
     workoutDate,
-    exerciseCount: 2,
-    setCount: 4,
-    volume: 1700,
-    ...over,
+    ...gabung,
+    // Kategori turunan dari volume (default: weight training);
+    // sesi tanpa load → kedua kategori null (§7.1).
+    volumeWeightTraining:
+      'volumeWeightTraining' in over ? over.volumeWeightTraining ?? null : gabung.volume,
+    volumeCalisthenics:
+      'volumeCalisthenics' in over ? over.volumeCalisthenics ?? null : null,
   }
 }
 
@@ -77,6 +86,8 @@ function ringkasan(over: Partial<DashboardSummary> = {}): DashboardSummary {
     truncated: false,
     hasAnyData: true,
     hasDataInPeriod: true,
+    // Sumber grafik (revisi 24 Des 2026) — default = daftar uji.
+    items: LIST_A.items,
     ...over,
   }
 }
@@ -128,7 +139,7 @@ afterEach(() => {
 })
 
 describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
-  it('default 7 hari: useDashboard(7) + useHistory rentang 7 hari limit 5', () => {
+  it('default 7 hari: useDashboard(7) + useHistory rentang 7 hari limit 3', () => {
     renderDashboard()
 
     expect(h.useDashboard).toHaveBeenCalledWith(7)
@@ -136,7 +147,7 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     expect(h.useHistory).toHaveBeenCalledWith({
       from: r.from,
       to: r.to,
-      limit: 5,
+      limit: 3,
       offset: 0,
     })
 
@@ -149,17 +160,21 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     expect(screen.getByRole('radio', { name: '30 hari' }).getAttribute('tabindex')).toBe('-1')
   })
 
-  it('urutan: periode → volume → workout/set → workout terakhir (§6.2)', () => {
+  it('urutan: periode → volume → workout/set → grafik → workout terakhir (§6.2, revisi 24 Des)', async () => {
     renderDashboard()
 
     const periode = screen.getByRole('radiogroup', { name: 'Periode ringkasan' })
     const volume = screen.getByText('3.240 kg')
     const workout = screen.getByText('Workout', { selector: 'p' })
+    const aktivitas = await screen.findByRole('region', { name: 'Aktivitas' })
+    const volumeChart = await screen.findByRole('region', { name: 'Volume per workout' })
     const daftar = screen.getByRole('region', { name: 'Workout terakhir' })
 
     expect(sebelum(periode, volume)).toBe(true)
     expect(sebelum(volume, workout)).toBe(true)
-    expect(sebelum(workout, daftar)).toBe(true)
+    expect(sebelum(workout, aktivitas)).toBe(true)
+    expect(sebelum(aktivitas, volumeChart)).toBe(true)
+    expect(sebelum(volumeChart, daftar)).toBe(true)
   })
 
   it('kartu: TOTAL VOLUME 3.240 kg tanpa helper "dari N workout" (revisi user), Workout 4, Set 38', () => {
@@ -188,7 +203,7 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     expect(await screen.findByText('DETAIL_s1')).toBeTruthy()
   })
 
-  it('maksimal 5 item walau data lebih banyak (§8.9)', () => {
+  it('maksimal 3 item walau data lebih banyak (revisi user 24 Des 2026)', () => {
     h.useHistory.mockReturnValue(
       stateList({
         items: Array.from({ length: 7 }, (_, i) =>
@@ -201,7 +216,7 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     renderDashboard()
 
     const item = screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/workout/'))
-    expect(item).toHaveLength(5)
+    expect(item).toHaveLength(3)
   })
 
   it('kartu ringkasan TIDAK interaktif — hanya Lihat semua yang dapat diklik (AC)', () => {
@@ -241,7 +256,7 @@ describe('DashboardPage — helper periode (T3-05)', () => {
 
     expect(h.useDashboard).toHaveBeenLastCalledWith('all')
     // Tanpa filter tanggal (§9.2 — seluruh riwayat).
-    expect(h.useHistory).toHaveBeenLastCalledWith({ limit: 5, offset: 0 })
+    expect(h.useHistory).toHaveBeenLastCalledWith({ limit: 3, offset: 0 })
     expect(screen.getByText('Sejak workout pertama')).toBeTruthy()
     expect(screen.getByText('9.999 kg')).toBeTruthy()
     // Helper "dari 40 workout · seluruh riwayat" dihapus (revisi user).
@@ -454,9 +469,12 @@ describe('DashboardPage — state kosong, banner & error (T3-05)', () => {
 
     // Angka langsung tampil; skeleton daftar belum sebelum 300 ms
     // (respons cepat tidak berkedip — keputusan T3-05 yang kini
-    // berlaku juga untuk skeleton daftar).
+    // berlaku juga untuk skeleton daftar). Fallback lazy chunk
+    // grafik boleh tampil lebih dulu — yang digate adalah skeleton
+    // DAFTAR di dalam region "Workout terakhir".
     expect(screen.getByText('3.240 kg')).toBeTruthy()
-    expect(document.querySelector('.animate-pulse')).toBeNull()
+    const daftar = screen.getByRole('region', { name: 'Workout terakhir' })
+    expect(daftar.querySelector('.animate-pulse')).toBeNull()
 
     act(() => {
       vi.advanceTimersByTime(300)
@@ -505,7 +523,86 @@ describe('DashboardPage — keyboard & pergantian periode (T3-05)', () => {
     expect(screen.queryByText('3.240 kg')).toBeNull()
     expect(h.useDashboard).toHaveBeenLastCalledWith(30)
     expect(h.useHistory).toHaveBeenLastCalledWith(
-      expect.objectContaining({ limit: 5, offset: 0 }),
+      expect.objectContaining({ limit: 3, offset: 0 }),
     )
+  })
+})
+
+describe('DashboardPage — grafik (revisi user 24 Des 2026)', () => {
+  it('dua kartu grafik tampil SEBELUM "Workout terakhir" + legenda seri', async () => {
+    renderDashboard()
+
+    const aktivitas = await screen.findByRole('region', { name: 'Aktivitas' })
+    const volume = await screen.findByRole('region', { name: 'Volume per workout' })
+    const daftar = screen.getByRole('region', { name: 'Workout terakhir' })
+
+    expect(sebelum(volume, daftar)).toBe(true)
+    expect(aktivitas.querySelector('h2')?.textContent).toBe('Aktivitas')
+
+    // Legenda seri memakai token warna baru (§9.7).
+    expect(volume.textContent).toContain('Weight training')
+    expect(volume.textContent).toContain('Calisthenics')
+    // Ada sesi tanpa load (s2) + sesi ber-beban → legenda penanda.
+    expect(volume.textContent).toContain('Tanpa beban')
+  })
+
+  it('periode kosong → grafik TETAP tampil dengan catatan + banner (keputusan user)', async () => {
+    h.useDashboard.mockReturnValue(
+      stateRingkasan(
+        ringkasan({ sessionCount: 0, setCount: 0, volume: null, hasDataInPeriod: false, items: [] }),
+      ),
+    )
+    h.useHistory.mockReturnValue(stateList({ items: [], hasMore: false }))
+
+    renderDashboard()
+
+    const aktivitas = await screen.findByRole('region', { name: 'Aktivitas' })
+    const volume = await screen.findByRole('region', { name: 'Volume per workout' })
+    expect(aktivitas.textContent).toContain('Belum ada workout pada periode ini.')
+    expect(volume.textContent).toContain('Belum ada workout pada periode ini.')
+
+    // Banner periode (§6.2) tetap tampil bersama grafik.
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tidak ada workout dalam 7 hari terakhir.',
+    )
+  })
+
+  it('seluruh sesi tanpa beban → catatan N/A, bukan batang/label 0 kg (§7.1)', async () => {
+    h.useDashboard.mockReturnValue(
+      stateRingkasan(
+        ringkasan({
+          volume: null,
+          items: [sesi('s1', 'Push Day', '2026-12-18', { volume: null })],
+        }),
+      ),
+    )
+
+    renderDashboard()
+
+    const volume = await screen.findByRole('region', { name: 'Volume per workout' })
+    expect(volume.textContent).toContain('Tidak ada beban eksternal tercatat.')
+    expect(volume.textContent).not.toContain('0 kg')
+  })
+
+  it('total data 0 → empty besar, grafik TIDAK tampil', async () => {
+    h.useDashboard.mockReturnValue(
+      stateRingkasan(
+        ringkasan({
+          sessionCount: 0,
+          setCount: 0,
+          volume: null,
+          hasAnyData: false,
+          hasDataInPeriod: false,
+          items: [],
+        }),
+      ),
+    )
+    h.useHistory.mockReturnValue(stateList({ items: [], hasMore: false }))
+
+    renderDashboard()
+
+    expect(await screen.findByText('Belum ada workout')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Aktivitas' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Volume per workout' })).toBeNull()
   })
 })

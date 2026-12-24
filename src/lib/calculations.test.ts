@@ -18,6 +18,7 @@ import {
   setVolume,
   topSetWeight,
   totalReps,
+  volumePerKategori,
 } from './calculations'
 
 /** Builder set singkat — nomor urut tidak memengaruhi kalkulasi. */
@@ -77,6 +78,54 @@ describe('sessionVolume (§7.1)', () => {
     expect(sessionVolume([{ sets: [set(0, 10)] }, { sets: [set(0, 12)] }])).toBeNull()
     expect(sessionVolume([{ sets: [set(0, 10)] }, { sets: [set(10, 5)] }])).toBe(50)
     expect(sessionVolume([])).toBeNull()
+  })
+})
+
+describe('volumePerKategori — pemecah kategori grafik (revisi 24 Des 2026)', () => {
+  it('pecah per kategori: wt 600 + cal 100; sesi campur tidak tercampur', () => {
+    const hasil = volumePerKategori([
+      { category: 'weight_training', sets: [set(60, 10)] }, // 600
+      { category: 'calisthenics', sets: [set(20, 5)] }, // 100
+      { category: 'calisthenics', sets: [set(0, 12)] }, // tanpa load
+    ])
+    expect(hasil).toEqual({ weightTraining: 600, calisthenics: 100 })
+  })
+
+  it('kategori tanpa external load → null, bukan 0 (§7.1)', () => {
+    const hasil = volumePerKategori([
+      { category: 'weight_training', sets: [set(0, 10)] },
+      { category: 'calisthenics', sets: [set(0, 12)] },
+    ])
+    expect(hasil).toEqual({ weightTraining: null, calisthenics: null })
+  })
+
+  it('hanya satu kategori ber-beban → kategori lain null', () => {
+    const hasil = volumePerKategori([
+      { category: 'weight_training', sets: [set(40, 8)] }, // 320
+      { category: 'calisthenics', sets: [set(0, 15)] },
+    ])
+    expect(hasil).toEqual({ weightTraining: 320, calisthenics: null })
+  })
+
+  it('daftar kosong → kedua kategori null', () => {
+    expect(volumePerKategori([])).toEqual({ weightTraining: null, calisthenics: null })
+  })
+
+  it('kedua kategori null ⇔ sessionVolume null (invarian)', () => {
+    const tanpaLoad = [
+      { category: 'weight_training' as const, sets: [set(0, 10)] },
+      { category: 'calisthenics' as const, sets: [set(0, 12)] },
+    ]
+    expect(volumePerKategori(tanpaLoad)).toEqual({ weightTraining: null, calisthenics: null })
+    expect(sessionVolume(tanpaLoad)).toBeNull()
+
+    const adaLoad = [
+      { category: 'weight_training' as const, sets: [set(30, 5)] },
+      { category: 'calisthenics' as const, sets: [set(10, 8)] },
+    ]
+    const hasil = volumePerKategori(adaLoad)
+    expect(hasil.weightTraining !== null || hasil.calisthenics !== null).toBe(true)
+    expect(sessionVolume(adaLoad)).not.toBeNull()
   })
 })
 

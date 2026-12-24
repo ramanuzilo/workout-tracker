@@ -4,7 +4,8 @@
 //
 // Tujuan §6.2: menjawab "apa yang sudah saya lakukan?" dan
 // "bagaimana mulai lagi?" dalam sekali pandang — urutan informasi:
-// periode → volume → workout/set → workout terakhir (§6.2).
+// periode → volume → workout/set → grafik (aktivitas + volume per
+// workout) → workout terakhir (§6.2, revisi user 24 Des 2026).
 //
 // Yang dipegang (acceptance T3-05):
 // - segmented **7 hari / 30 hari / Semua**, default 7 (§8.9);
@@ -19,13 +20,23 @@
 // - Workout/Set: `0` sah dan ditampilkan sebagai `0` (§6.2)
 // - kartu ringkasan TIDAK interaktif; hanya **Lihat semua** →
 //   History yang dapat diklik (acceptance T3-05)
-// - daftar **Workout terakhir**: maks 5 item terbaru DALAM periode
-//   (§9.2 — ganti periode memuat ulang angka DAN daftar); seluruh
+// - daftar **Workout terakhir**: maks 3 item terbaru DALAM periode
+//   (revisi user 24 Des 2026 — sebelumnya 5; §9.2 ganti periode
+//   memuat ulang angka DAN daftar); seluruh
 //   kartu → Session Detail; item memakai `HistoryItem` (§9.2
 //   "item sama dengan SessionCard di History, versi ringkas")
+// - **grafik** (revisi user 24 Des 2026, UI_UX_SPEC §6.2 lama
+//   melarang chart di Dashboard → dokumen disesuaikan): dua kartu
+//   di atas "Workout terakhir" — Aktivitas (workout per hari) +
+//   Volume per workout (batang terpisah weight training vs
+//   calisthenics, penanda khusus untuk sesi tanpa beban). Area
+//   grafik SELALU tampil bila halaman menampilkan data; periode
+//   kosong → catatan di dalam kartu (keputusan user). Recharts di-
+//   lazy → bundle awal tetap tanpa recharts (keputusan T3-07).
 // - states (§6.2 tabel state):
 //   * loading awal → skeleton: blok hero + 2 kartu kecil + 2 kartu
-//     list, gate 300 ms (§11.3 — respons cepat tak berkedip)
+//     grafik + 2 kartu list, gate 300 ms (§11.3 — respons cepat tak
+//     berkedip)
 //   * total data 0 (semua periode, termasuk 'all') → empty state
 //     besar "Belum ada workout" + **Mulai Workout Pertama**
 //   * 7/30 kosong tapi ada data lama → banner "Tidak ada workout
@@ -42,8 +53,8 @@
 //     workout terbaru." — jangan menyajikan angka seolah menyeluruh
 //
 // Keputusan (dicatat di backlog T3-05 + T3-08):
-// - Daftar memakai `useHistory` (rentang periode aktif, limit 5);
-//   guard stale memakai pola ref-tag HistoryPage: `useAsync`
+// - Daftar memakai `useHistory` (rentang periode aktif, limit 3 —
+//   revisi user 24 Des 2026); guard stale memakai pola ref-tag HistoryPage: `useAsync`
 //   mempertahankan data lama saat refetch, jadi item periode lama
 //   disembunyikan sampai data periode BARU tiba — tidak pernah
 //   disajikan sebagai data periode baru.
@@ -55,6 +66,8 @@
 // ============================================================
 
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -75,8 +88,16 @@ import type { DashboardPeriod } from '@/types/domain'
 import { HistoryItem } from '@/features/history/components/HistoryItem'
 import { SummaryCard } from './components/SummaryCard'
 
-/** Jumlah item "Workout terakhir" — §8.9 (daftar 5 sesi terakhir). */
-const DAFTAR_LIMIT = 5
+// Grafik Dashboard di-lazy (revisi user 24 Des 2026): Recharts tetap
+// di chunk terpisah dari bundle awal (keputusan T3-07 — sama seperti
+// route Progress).
+const DashboardCharts = lazy(() => import('./components/DashboardCharts'))
+
+/**
+ * Jumlah item "Workout terakhir" — revisi user 24 Des 2026:
+ * dari 5 menjadi **3** (cukup 3 terbaru; "Lihat semua" → History).
+ */
+const DAFTAR_LIMIT = 3
 
 /** Urutan segmented §6.2 — default 7 hari (§8.9). */
 const PERIODE: DashboardPeriod[] = [7, 30, 'all']
@@ -254,6 +275,8 @@ export function DashboardPage() {
             <Skeleton className="h-20 rounded-card" />
             <Skeleton className="h-20 rounded-card" />
           </div>
+          <Skeleton className="h-32 rounded-card" />
+          <Skeleton className="h-48 rounded-card" />
           <Skeleton className="h-24 rounded-card" />
           <Skeleton className="h-24 rounded-card" />
         </div>
@@ -314,6 +337,21 @@ export function DashboardPage() {
                 <SummaryCard label="Set" value={formatNumberID(data.setCount)} />
               </div>
 
+              {/* Grafik (revisi user 24 Des 2026): SELALU tampil
+                  bila halaman menampilkan data — periode kosong →
+                  catatan di dalam kartu. Lazy → chunk Recharts
+                  terpisah; fallback = skeleton bentuk final §11.3. */}
+              <Suspense
+                fallback={
+                  <div aria-hidden="true" className="mt-4 space-y-3">
+                    <Skeleton className="h-32 rounded-card" />
+                    <Skeleton className="h-48 rounded-card" />
+                  </div>
+                }
+              >
+                <DashboardCharts items={data.items} rentang={rentang} />
+              </Suspense>
+
               {kosongPeriode ? (
                 /* Banner periode kosong (§6.2): 7/30 kosong tapi ada
                    data lama — BUKAN empty besar. */
@@ -337,7 +375,8 @@ export function DashboardPage() {
                   </Banner>
                 </div>
               ) : (
-                /* Workout terakhir (§6.2): maks 5, urut terbaru,
+                /* Workout terakhir (§6.2): maks 3 (revisi user 24
+                   Des 2026), urut terbaru,
                    seluruh kartu → Session Detail. */
                 <section aria-label="Workout terakhir" className="mt-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
@@ -379,7 +418,7 @@ export function DashboardPage() {
                       ))}
                     </ul>
                   ) : memuatDaftar ? (
-                    <SkeletonList loading={memuatDaftar} count={2} />
+                    <SkeletonList loading={memuatDaftar} count={3} />
                   ) : null}
                 </section>
               )}

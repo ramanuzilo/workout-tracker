@@ -81,7 +81,7 @@ describe('listSessions — query §6.6 (T3-01)', () => {
 
     expect(h.from).toHaveBeenCalledWith('workout_sessions')
     expect(b.select).toHaveBeenCalledWith(
-      'id, name, workout_date, workout_exercises(id, workout_sets(reps, weight))',
+      'id, name, workout_date, workout_exercises(exercises(category), workout_sets(reps, weight))',
     )
     expect(b.order.mock.calls).toEqual([
       ['workout_date', { ascending: false }],
@@ -215,6 +215,60 @@ describe('listSessions — agregasi client §7 (T3-01)', () => {
     expect(hasil.items[0].volume).toBeNull()
     expect(hasil.items[0].exerciseCount).toBe(1)
     expect(hasil.items[0].setCount).toBe(2)
+    // Tanpa load → kedua kategori null (grafik Dashboard, revisi 24 Des).
+    expect(hasil.items[0].volumeWeightTraining).toBeNull()
+    expect(hasil.items[0].volumeCalisthenics).toBeNull()
+  })
+
+  it('volume terpecah per kategori exercise (revisi 24 Des 2026 — grafik)', async () => {
+    builderList({
+      data: [
+        {
+          id: 'campur',
+          name: 'Campur',
+          workout_date: '2026-12-18',
+          workout_exercises: [
+            // weight training: 10×60 = 600 kg
+            { exercises: { category: 'weight_training' }, workout_sets: [{ reps: 10, weight: 60 }] },
+            // calisthenics ber-beban tambahan: 5×20 = 100 kg
+            { exercises: { category: 'calisthenics' }, workout_sets: [{ reps: 5, weight: 20 }] },
+            // calisthenics murni → tidak menambah volume kategori
+            {
+              exercises: { category: 'calisthenics' },
+              workout_sets: [{ reps: 12, weight: 0 }],
+            },
+          ],
+        },
+      ],
+      error: null,
+    })
+
+    const hasil = await listSessions()
+
+    expect(hasil.items[0]).toMatchObject({
+      volume: 700,
+      volumeWeightTraining: 600,
+      volumeCalisthenics: 100,
+    })
+  })
+
+  it('kategori embed hilang (baris lama) → fallback weight_training', async () => {
+    builderList({
+      data: [
+        {
+          id: 'lama',
+          name: 'Lama',
+          workout_date: '2026-12-18',
+          workout_exercises: [{ workout_sets: [{ reps: 10, weight: 60 }] }],
+        },
+      ],
+      error: null,
+    })
+
+    const hasil = await listSessions()
+
+    expect(hasil.items[0].volumeWeightTraining).toBe(600)
+    expect(hasil.items[0].volumeCalisthenics).toBeNull()
   })
 
   it('exercise tanpa set / workout_exercises kosong → count 0, volume null', async () => {
