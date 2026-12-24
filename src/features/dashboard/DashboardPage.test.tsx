@@ -167,7 +167,7 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     const volume = screen.getByText('3.240 kg')
     const workout = screen.getByText('Workout', { selector: 'p' })
     const aktivitas = await screen.findByRole('region', { name: 'Aktivitas' })
-    const volumeChart = await screen.findByRole('region', { name: 'Volume per workout' })
+    const volumeChart = await screen.findByRole('region', { name: 'Volume per hari' })
     const daftar = screen.getByRole('region', { name: 'Workout terakhir' })
 
     expect(sebelum(periode, volume)).toBe(true)
@@ -533,7 +533,7 @@ describe('DashboardPage — grafik (revisi user 24 Des 2026)', () => {
     renderDashboard()
 
     const aktivitas = await screen.findByRole('region', { name: 'Aktivitas' })
-    const volume = await screen.findByRole('region', { name: 'Volume per workout' })
+    const volume = await screen.findByRole('region', { name: 'Volume per hari' })
     const daftar = screen.getByRole('region', { name: 'Workout terakhir' })
 
     expect(sebelum(volume, daftar)).toBe(true)
@@ -557,7 +557,7 @@ describe('DashboardPage — grafik (revisi user 24 Des 2026)', () => {
     renderDashboard()
 
     const aktivitas = await screen.findByRole('region', { name: 'Aktivitas' })
-    const volume = await screen.findByRole('region', { name: 'Volume per workout' })
+    const volume = await screen.findByRole('region', { name: 'Volume per hari' })
     expect(aktivitas.textContent).toContain('Belum ada workout pada periode ini.')
     expect(volume.textContent).toContain('Belum ada workout pada periode ini.')
 
@@ -579,7 +579,7 @@ describe('DashboardPage — grafik (revisi user 24 Des 2026)', () => {
 
     renderDashboard()
 
-    const volume = await screen.findByRole('region', { name: 'Volume per workout' })
+    const volume = await screen.findByRole('region', { name: 'Volume per hari' })
     expect(volume.textContent).toContain('Tidak ada beban eksternal tercatat.')
     expect(volume.textContent).not.toContain('0 kg')
   })
@@ -603,6 +603,6 @@ describe('DashboardPage — grafik (revisi user 24 Des 2026)', () => {
 
     expect(await screen.findByText('Belum ada workout')).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Aktivitas' })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Volume per workout' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Volume per hari' })).toBeNull()
   })
 })

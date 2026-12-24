@@ -25,11 +25,12 @@
 //   memuat ulang angka DAN daftar); seluruh
 //   kartu → Session Detail; item memakai `HistoryItem` (§9.2
 //   "item sama dengan SessionCard di History, versi ringkas")
-// - **grafik** (revisi user 24 Des 2026, UI_UX_SPEC §6.2 lama
-//   melarang chart di Dashboard → dokumen disesuaikan): dua kartu
-//   di atas "Workout terakhir" — Aktivitas (workout per hari) +
-//   Volume per workout (batang terpisah weight training vs
-//   calisthenics, penanda khusus untuk sesi tanpa beban). Area
+// - **grafik** (revisi user 24 Des 2026 — putaran 2: heatmap +
+//   line; UI_UX_SPEC §6.2 lama melarang chart di Dashboard →
+//   dokumen disesuaikan): dua kartu di atas "Workout terakhir" —
+//   Aktivitas (HEATMAP sel per hari, nada = 0/1/2+ workout) +
+//   Volume per hari (LINE 2 seri weight training vs calisthenics,
+//   penanda khusus untuk sesi tanpa beban). Area
 //   grafik SELALU tampil bila halaman menampilkan data; periode
 //   kosong → catatan di dalam kartu (keputusan user). Recharts di-
 //   lazy → bundle awal tetap tanpa recharts (keputusan T3-07).

@@ -1,18 +1,27 @@
 // ============================================================
 // EVOLTRA — uji data grafik Dashboard (revisi user 24 Des 2026:
-// grafik Aktivitas + Volume per workout; UI_UX_SPEC §6.2)
+// heatmap Aktivitas + line Volume per hari; UI_UX_SPEC §6.2)
 //
 // Fungsi murni (§12.1) → tanpa mock. Yang diunci tes ini:
 // - `titikActivity`: harian lengkap termasuk hari 0 (celah),
-//   agregasi mingguan di atas 180 hari, rentang 'all' dari sesi
-//   pertama → hari ini (disuntik), sesi di luar rentang dibuang.
-// - `titikVolume`: urut tanggal naik (§7.2), split kategori
-//   wt/cal, `tanpaBeban` ⇔ volume null (§7.1 — penanda, bukan 0).
+//   agregasi mingguan di atas 180 hari (`satuan: 'minggu'`),
+//   rentang 'all' dari sesi pertama → hari ini (disuntik), sesi di
+//   luar rentang dibuang.
+// - `gridAktivitas`: strip ≤ 42 titik / bucket mingguan; grid 7
+//   baris kolom-major di atasnya; sel luar rentang = null.
+// - `titikVolume`: urut tanggal naik (§7.2), SATU titik per tanggal
+//   (dua workout sehari digabung), split kategori wt/cal,
+//   `tanpaBeban` ⇔ ada sesi tanpa load pada tanggal itu (§7.1).
 // ============================================================
 
 import { describe, expect, it } from 'vitest'
-import type { ExerciseCategory, SessionSummary } from '@/types/domain'
-import { MAKS_HARI_HARIAN, titikActivity, titikVolume } from './chart-data'
+import type { SessionSummary } from '@/types/domain'
+import {
+  gridAktivitas,
+  MAKS_STRIP,
+  titikActivity,
+  titikVolume,
+} from './chart-data'
 
 function sesi(
   id: string,
@@ -45,7 +54,8 @@ describe('titikActivity — harian dengan celah (revisi 24 Des 2026)', () => {
     const items = [sesi('a', '2026-12-18'), sesi('b', '2026-12-15')]
     const hasil = titikActivity(items, RENTANG)
 
-    expect(hasil.map((t) => t.tanggal)).toEqual([
+    expect(hasil.satuan).toBe('hari')
+    expect(hasil.titik.map((t) => t.tanggal)).toEqual([
       '2026-12-12',
       '2026-12-13',
       '2026-12-14',
@@ -55,26 +65,27 @@ describe('titikActivity — harian dengan celah (revisi 24 Des 2026)', () => {
       '2026-12-18',
     ])
     // Dua workout di dua hari → 5 celah bernilai 0 (sah, §6.2).
-    expect(hasil.filter((t) => t.jumlah === 0)).toHaveLength(5)
-    expect(hasil.find((t) => t.tanggal === '2026-12-15')?.jumlah).toBe(1)
-    expect(hasil.find((t) => t.tanggal === '2026-12-18')?.jumlah).toBe(1)
+    expect(hasil.titik.filter((t) => t.jumlah === 0)).toHaveLength(5)
+    expect(hasil.titik.find((t) => t.tanggal === '2026-12-15')?.jumlah).toBe(1)
+    expect(hasil.titik.find((t) => t.tanggal === '2026-12-18')?.jumlah).toBe(1)
   })
 
   it('dua workout pada hari yang sama → jumlah 2', () => {
     const items = [sesi('a', '2026-12-15'), sesi('b', '2026-12-15')]
     const hasil = titikActivity(items, RENTANG)
-    expect(hasil.find((t) => t.tanggal === '2026-12-15')?.jumlah).toBe(2)
+    expect(hasil.titik.find((t) => t.tanggal === '2026-12-15')?.jumlah).toBe(2)
   })
 
   it('sesi di LUAR rentang dibuang (bukan bocor ke grafik)', () => {
     const items = [sesi('a', '2026-12-15'), sesi('x', '2026-11-01')]
     const hasil = titikActivity(items, RENTANG)
-    expect(hasil).toHaveLength(7)
-    expect(hasil.reduce((n, t) => n + t.jumlah, 0)).toBe(1)
+    expect(hasil.titik).toHaveLength(7)
+    expect(hasil.titik.reduce((n, t) => n + t.jumlah, 0)).toBe(1)
   })
 
-  it('rentang tidak valid (from > to) → []', () => {
-    expect(titikActivity([sesi('a', '2026-12-15')], { from: '2026-12-18', to: '2026-12-12' })).toEqual([])
+  it('rentang tidak valid (from > to) → titik kosong', () => {
+    const hasil = titikActivity([sesi('a', '2026-12-15')], { from: '2026-12-18', to: '2026-12-12' })
+    expect(hasil.titik).toEqual([])
   })
 })
 
@@ -84,41 +95,103 @@ describe("titikActivity — periode 'all' (tanpa rentang)", () => {
     const hasil = titikActivity(items, null, '2026-12-18')
 
     // 10 → 18 Des = 9 titik (termasuk hari tanpa workout).
-    expect(hasil).toHaveLength(9)
-    expect(hasil[0].tanggal).toBe('2026-12-10')
-    expect(hasil[8].tanggal).toBe('2026-12-18')
-    expect(hasil.find((t) => t.tanggal === '2026-12-16')?.jumlah).toBe(1)
+    expect(hasil.satuan).toBe('hari')
+    expect(hasil.titik).toHaveLength(9)
+    expect(hasil.titik[0].tanggal).toBe('2026-12-10')
+    expect(hasil.titik[8].tanggal).toBe('2026-12-18')
+    expect(hasil.titik.find((t) => t.tanggal === '2026-12-16')?.jumlah).toBe(1)
   })
 
-  it('tanpa data sama sekali → []', () => {
-    expect(titikActivity([], null, '2026-12-18')).toEqual([])
+  it('tanpa data sama sekali → titik kosong', () => {
+    expect(titikActivity([], null, '2026-12-18').titik).toEqual([])
   })
 
-  it('rentang panjang (> 180 hari) → agregasi MINGGUAN, bukan ratusan tick', () => {
+  it('rentang panjang (> 180 hari) → satuan mingguan, bukan ratusan tick', () => {
     // Sesi 300 hari sebelum hariIni → totalHari 301 > 180.
     const hariIni = '2026-12-18'
     const items = [sesi('a', '2026-02-21'), sesi('b', '2026-12-16')]
     const hasil = titikActivity(items, null, hariIni)
 
-    expect(hasil.length).toBeLessThan(MAKS_HARI_HARIAN)
+    expect(hasil.satuan).toBe('minggu')
+    expect(hasil.titik.length).toBeLessThan(181)
     // 301 hari → ceil(301/7) = 43 titik mingguan.
-    expect(hasil).toHaveLength(43)
+    expect(hasil.titik).toHaveLength(43)
     // Bucket 7 hari — jarak antar titik = 7 hari.
-    expect(hasil[1].tanggal).toBe('2026-02-28')
+    expect(hasil.titik[1].tanggal).toBe('2026-02-28')
     // Sesi 16 Des (offset 298) jatuh di bucket awal 12 Des 2026
     // (offset 294 = kelipatan 7 terbesar ≤ 298).
-    expect(hasil.find((t) => t.tanggal === '2026-12-12')?.jumlah).toBe(1)
+    expect(hasil.titik.find((t) => t.tanggal === '2026-12-12')?.jumlah).toBe(1)
   })
 })
 
-describe('titikVolume — urut naik + split kategori (§7.2, §7.1)', () => {
+describe('gridAktivitas — mode strip vs grid (heatmap GitHub)', () => {
+  it('≤ MAKS_STRIP titik harian → strip 1 baris tanpa null', () => {
+    const items = Array.from({ length: 5 }, (_, i) => sesi(`s${i}`, `2026-12-1${i}`))
+    const aktivitas = titikActivity(items, { from: '2026-12-10', to: '2026-12-18' })
+    const grid = gridAktivitas(aktivitas)
+
+    expect(MAKS_STRIP).toBeGreaterThanOrEqual(aktivitas.titik.length)
+    expect(grid.mode).toBe('strip')
+    expect(grid.baris).toHaveLength(1)
+    expect(grid.baris[0]).toHaveLength(9)
+    expect(grid.baris[0].every((s) => s !== null)).toBe(true)
+  })
+
+  it('bucket mingguan → strip (bukan grid 7 baris)', () => {
+    const items = [sesi('a', '2026-02-21'), sesi('b', '2026-12-16')]
+    const grid = gridAktivitas(titikActivity(items, null, '2026-12-18'))
+
+    expect(grid.mode).toBe('strip')
+    expect(grid.baris).toHaveLength(1)
+    expect(grid.baris[0]).toHaveLength(43)
+  })
+
+  it('harian > MAKS_STRIP → grid 7 baris, kolom-major (titik[i] → baris i%7)', () => {
+    // 50 hari rentang (16 Nov 2026 – 4 Jan 2027 — tahun diganti
+    // agar from < to) → 50 titik harian.
+    const items = [sesi('a', '2026-12-15')]
+    const aktivitas = titikActivity(items, { from: '2026-11-16', to: '2027-01-04' })
+    expect(aktivitas.titik).toHaveLength(50)
+    const grid = gridAktivitas(aktivitas)
+
+    expect(grid.mode).toBe('grid')
+    expect(grid.baris).toHaveLength(7)
+    // 50 titik → 8 kolom; baris 0 terisi penuh (8 sel), baris 1–6
+    // berisi 7 sel + 1 sel kosong (null) di kolom terakhir.
+    expect(grid.baris[0]).toHaveLength(8)
+    expect(grid.baris[0].every((s) => s !== null)).toBe(true)
+    expect(grid.baris[1].filter((s) => s !== null)).toHaveLength(7)
+    expect(grid.baris[6].filter((s) => s !== null)).toHaveLength(7)
+    // Urutan kronologis terjaga: baris 0 kolom 0 = titik pertama,
+    // baris 0 kolom 7 = titik terakhir (index 49 → 49%7=0).
+    expect(grid.baris[0][0]).toEqual(aktivitas.titik[0])
+    expect(grid.baris[0][7]).toEqual(aktivitas.titik[49])
+  })
+
+  it('tanpa titik → strip kosong (tanpa error)', () => {
+    const grid = gridAktivitas({ titik: [], satuan: 'hari' })
+    expect(grid).toEqual({ mode: 'strip', baris: [[]] })
+  })
+})
+
+describe('titikVolume — urut naik + gabung per tanggal (§7.2, §7.1)', () => {
   it('urut tanggal NAIK walau input terbalik (§7.2)', () => {
     const items = [sesi('c', '2026-12-18'), sesi('a', '2026-12-10'), sesi('b', '2026-12-15')]
     const hasil = titikVolume(items)
     expect(hasil.map((t) => t.date)).toEqual(['2026-12-10', '2026-12-15', '2026-12-18'])
   })
 
-  it('split kategori: wt & cal per sesi', () => {
+  it('dua workout pada tanggal sama → SATU titik, volume dijumlah', () => {
+    const items = [
+      sesi('a', '2026-12-15', { volume: 600, volumeWeightTraining: 600, volumeCalisthenics: null }),
+      sesi('b', '2026-12-15', { volume: 500, volumeWeightTraining: 500, volumeCalisthenics: null }),
+    ]
+    const hasil = titikVolume(items)
+    expect(hasil).toHaveLength(1)
+    expect(hasil[0]).toMatchObject({ date: '2026-12-15', wt: 1100, tanpaBeban: false })
+  })
+
+  it('split kategori: wt & cal per tanggal', () => {
     const items = [
       sesi('a', '2026-12-15', {
         volume: 700,
@@ -127,7 +200,7 @@ describe('titikVolume — urut naik + split kategori (§7.2, §7.1)', () => {
       }),
     ]
     const hasil = titikVolume(items)
-    expect(hasil[0]).toMatchObject({ id: 'a', date: '2026-12-15', wt: 600, cal: 100, tanpaBeban: false })
+    expect(hasil[0]).toMatchObject({ date: '2026-12-15', wt: 600, cal: 100, tanpaBeban: false })
   })
 
   it('sesi tanpa load → tanpaBeban true, kedua kategori null (BUKAN 0 — §7.1)', () => {
@@ -140,10 +213,24 @@ describe('titikVolume — urut naik + split kategori (§7.2, §7.1)', () => {
       sesi('wt', '2026-12-16'),
     ]
     const hasil = titikVolume(items)
-    expect(hasil[0]).toMatchObject({ id: 'bw', wt: null, cal: null, tanpaBeban: true })
+    expect(hasil[0]).toMatchObject({ date: '2026-12-15', wt: null, cal: null, tanpaBeban: true })
     expect(hasil[1].tanpaBeban).toBe(false)
     // Tidak ada nilai 0 yang dipalsukan ke deret.
     expect(hasil.every((t) => t.wt !== 0 && t.cal !== 0)).toBe(true)
+  })
+
+  it('campur dalam 1 hari (ber-beban + tanpa load) → penanda TETAP + volume tetap ada', () => {
+    const items = [
+      sesi('a', '2026-12-15', { volume: 600, volumeWeightTraining: 600, volumeCalisthenics: null }),
+      sesi('bw', '2026-12-15', {
+        volume: null,
+        volumeWeightTraining: null,
+        volumeCalisthenics: null,
+      }),
+    ]
+    const hasil = titikVolume(items)
+    expect(hasil).toHaveLength(1)
+    expect(hasil[0]).toMatchObject({ wt: 600, tanpaBeban: true })
   })
 
   it('kalistenik ber-beban (weighted calisthenics) tetap menyumbang angka', () => {
@@ -160,7 +247,3 @@ describe('titikVolume — urut naik + split kategori (§7.2, §7.1)', () => {
     expect(hasil[0].tanpaBeban).toBe(false)
   })
 })
-
-/** Kategori dipakai untuk memastikan tipe import tetap hidup. */
-const _cekTipe: ExerciseCategory[] = ['weight_training', 'calisthenics']
-void _cekTipe

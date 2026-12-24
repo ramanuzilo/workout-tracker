@@ -1,23 +1,24 @@
 // ============================================================
-// EVOLTRA — uji DashboardCharts (revisi user 24 Des 2026:
-// "sebelum Workout terakhir berikan grafik" — UI_UX_SPEC §6.2,
-// TECH_SPEC §9.7 token warna, §7.1 N/A ≠ 0)
+// EVOLTRA — uji DashboardCharts (revisi user 24 Des 2026: heatmap
+// Aktivitas + line Volume per hari; UI_UX_SPEC §6.2, TECH_SPEC
+// §9.7 token warna, §7.1 N/A ≠ 0)
 //
 // Chart Recharts diuji lewat jsdom dengan shim ukuran
 // (`src/test/chart-jsdom.ts`) — tanpa itu `ResponsiveContainer`
-// tidak merender SVG sama sekali.
+// tidak merender SVG sama sekali. Heatmap sendiri murni HTML.
 //
 // Yang diunci tes ini:
-// - dua kartu region "Aktivitas" + "Volume per workout"
-// - batang render memakai token (`--color-primary`,
-//   `--color-chart-wt`, `--color-chart-cal`) — bukan hardcode
-// - sesi tanpa load → penanda lingkaran BERONGGA, bukan batang 0
+// - heatmap: grid/strip, `aria-label` per sel, level nada (opasitas
+//   `--color-primary`), label tanggal, skala 0/1/2+
+// - line: stroke token `--color-chart-wt`/`--color-chart-cal`,
+//   `connectNulls={false}` → gap hari tanpa workout, penanda
+//   lingkaran BERONGGA untuk sesi tanpa load (bukan 0)
 // - area SELALU tampil: periode kosong / N/A → catatan (keputusan
 //   user), bukan menghilang
 // - tooltip kustom token tema (§9.3/§9.7)
 // ============================================================
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@/types/domain'
 import { bongkarUkuranChart, pasangUkuranChart } from '@/test/chart-jsdom'
@@ -25,7 +26,6 @@ import {
   DashboardCharts,
   TINGGI_ACTIVITY,
   TINGGI_VOLUME,
-  TooltipActivity,
   TooltipVolume,
 } from './DashboardCharts'
 
@@ -54,17 +54,35 @@ function sesi(
 
 const RENTANG = { from: '2026-12-12', to: '2026-12-18' }
 
-/** Campuran: 1 sesi ber-beban (wt + cal) + 1 sesi tanpa load. */
+/**
+ * Campuran untuk line: 12 Des ber-beban (wt), 13 Des 2 sesi (level
+ * heatmap 2+), 15 Des tanpa load (penanda), 18 Des campuran wt+cal.
+ */
 const CAMPURAN: SessionSummary[] = [
-  sesi('a', '2026-12-18', {
-    volume: 700,
-    volumeWeightTraining: 600,
-    volumeCalisthenics: 100,
+  sesi('a', '2026-12-12', {
+    volume: 400,
+    volumeWeightTraining: 400,
+    volumeCalisthenics: null,
+  }),
+  sesi('b1', '2026-12-13', {
+    volume: 300,
+    volumeWeightTraining: 300,
+    volumeCalisthenics: null,
+  }),
+  sesi('b2', '2026-12-13', {
+    volume: 200,
+    volumeWeightTraining: 200,
+    volumeCalisthenics: null,
   }),
   sesi('bw', '2026-12-15', {
     volume: null,
     volumeWeightTraining: null,
     volumeCalisthenics: null,
+  }),
+  sesi('c', '2026-12-18', {
+    volume: 700,
+    volumeWeightTraining: 600,
+    volumeCalisthenics: 100,
   }),
 ]
 
@@ -77,47 +95,124 @@ afterEach(() => {
 })
 
 describe('DashboardCharts — dua kartu grafik (revisi 24 Des 2026)', () => {
-  it('merender region "Aktivitas" + "Volume per workout" dengan SVG', () => {
-    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+  it('merender region "Aktivitas" + "Volume per hari"', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
 
     expect(screen.getByRole('region', { name: 'Aktivitas' })).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Volume per workout' })).toBeTruthy()
-    expect(container.querySelectorAll('svg.recharts-surface').length).toBe(2)
+    expect(screen.getByRole('region', { name: 'Volume per hari' })).toBeTruthy()
+    // Hanya volume yang memakai Recharts — heatmap murni HTML.
+    expect(document.querySelectorAll('svg.recharts-surface')).toHaveLength(1)
   })
 
-  it('batang aktivitas memakai token --color-primary (bukan hardcode)', () => {
-    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
-
-    const batang = container.querySelectorAll(
-      'g[aria-label="Aktivitas"] .recharts-bar-rectangle, section[aria-label="Aktivitas"] .recharts-bar-rectangle',
-    )
-    expect(batang.length).toBeGreaterThan(0)
-    batang.forEach((b) => {
-      const isi = b.querySelector('path, rect')
-      expect(isi?.getAttribute('fill')).toBe('var(--color-primary)')
-    })
-  })
-
-  it('batang volume terpisah per token kategori (wt & cal)', () => {
-    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
-
-    const isiChart = container.querySelectorAll(
-      'section[aria-label="Volume per workout"] .recharts-bar-rectangle path, ' +
-        'section[aria-label="Volume per workout"] .recharts-bar-rectangle rect',
-    )
-    const fills = Array.from(isiChart).map((el) => el.getAttribute('fill'))
-    expect(fills).toContain('var(--color-chart-wt)')
-    expect(fills).toContain('var(--color-chart-cal)')
-    // Tidak ada warna hardcode hex/rgb pada batang volume.
-    fills.forEach((f) => expect(f).not.toMatch(/^(#|rgb)/))
-  })
-
-  it('legenda seri: Weight training + Calisthenics + Tanpa beban (campuran)', () => {
+  it('subtitle menyebut satuan: "Workout per hari"', () => {
     render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
-    const volume = screen.getByRole('region', { name: 'Volume per workout' })
-    expect(volume.textContent).toContain('Weight training')
-    expect(volume.textContent).toContain('Calisthenics')
-    expect(volume.textContent).toContain('Tanpa beban')
+    expect(screen.getByText('Workout per hari')).toBeTruthy()
+  })
+})
+
+describe('Heatmap Aktivitas — sel, aria-label, nada (keputusan user)', () => {
+  it('gridcell per hari dengan aria-label tanggal + jumlah workout', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+
+    const grid = screen.getByRole('grid', { name: /Heatmap harian/ })
+    const sel = within(grid).getAllByRole('gridcell').filter((c) => !c.hasAttribute('aria-hidden'))
+    expect(sel).toHaveLength(7) // rentang 12–18 Des
+    expect(sel[0].getAttribute('aria-label')).toBe('12 Des 2026: 1 workout')
+    expect(sel[2].getAttribute('aria-label')).toBe('14 Des 2026: 0 workout')
+    expect(sel[6].getAttribute('aria-label')).toBe('18 Des 2026: 1 workout')
+  })
+
+  it('level nada: 0/1/2+ workout → opasitas bertingkat (token --color-primary)', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+
+    const sel12 = screen.getByRole('gridcell', { name: '12 Des 2026: 1 workout' })
+    const sel13 = screen.getByRole('gridcell', { name: '13 Des 2026: 2 workout' })
+    const sel14 = screen.getByRole('gridcell', { name: '14 Des 2026: 0 workout' })
+
+    expect(sel12.getAttribute('data-level')).toBe('1')
+    expect(sel12.className).toContain('opacity-40')
+    expect(sel13.getAttribute('data-level')).toBe('2')
+    expect(sel13.className).toContain('opacity-100')
+    expect(sel14.getAttribute('data-level')).toBe('0')
+    expect(sel14.className).toContain('opacity-10')
+
+    // Semua sel memakai token primary — tanpa warna hardcode.
+    ;[sel12, sel13, sel14].forEach((s) => expect(s.className).toContain('bg-[var(--color-primary)]'))
+  })
+
+  it('mode strip (≤42 titik): tepat 1 baris', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+    const grid = screen.getByRole('grid')
+    expect(within(grid).getAllByRole('row')).toHaveLength(1)
+  })
+
+  it('mode grid (harian >42 titik): 7 baris + sel di luar rentang aria-hidden', () => {
+    // 60 hari rentang → 60 titik harian → grid 7 baris.
+    const items = [sesi('x', '2026-11-20')]
+    render(
+      <DashboardCharts
+        items={items}
+        rentang={{ from: '2026-11-01', to: '2026-12-30' }}
+      />,
+    )
+
+    const grid = screen.getByRole('grid')
+    const baris = within(grid).getAllByRole('row')
+    expect(baris).toHaveLength(7)
+    // 60 titik → 9 kolom; baris 0 penuh (9); baris 4 → 8 data + 1
+    // kosong (i%7=4: titik 4..53 = 8, kolom ke-9 kosong).
+    // `{ hidden: true }` — sel aria-hidden dikeluarkan default TL.
+    const semua = (r: HTMLElement) =>
+      within(r).getAllByRole('gridcell', { hidden: true })
+    const data = (r: HTMLElement) =>
+      semua(r).filter((c) => !c.hasAttribute('aria-hidden'))
+    const kosong = (r: HTMLElement) =>
+      semua(r).filter((c) => c.hasAttribute('aria-hidden'))
+    expect(data(baris[0])).toHaveLength(9)
+    expect(data(baris[4])).toHaveLength(8)
+    expect(kosong(baris[4])).toHaveLength(1)
+  })
+
+  it('skala nada tampil: 0, 1, 2+', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+    const skala = screen.getByRole('list', { name: 'Skala jumlah workout per titik' })
+    expect(skala.textContent).toContain('0')
+    expect(skala.textContent).toContain('1')
+    expect(skala.textContent).toContain('2+')
+  })
+})
+
+describe('Line Volume per hari — token, gap, penanda (§7.1, §9.7)', () => {
+  it('dua seri garis memakai token kategori (bukan hardcode)', () => {
+    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+
+    const garis = container.querySelectorAll('path.recharts-line-curve')
+    const strokes = Array.from(garis).map((p) => p.getAttribute('stroke'))
+    expect(strokes).toContain('var(--color-chart-wt)')
+    expect(strokes).toContain('var(--color-chart-cal)')
+    strokes.forEach((s) => expect(s).not.toMatch(/^(#|rgb)/))
+  })
+
+  it('connectNulls={false}: 12→13→[15 gap]→18 Des jadi segmen terpisah (§9.1 #4)', () => {
+    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+
+    const garisWt = Array.from(container.querySelectorAll('path.recharts-line-curve')).find(
+      (p) => p.getAttribute('stroke') === 'var(--color-chart-wt)',
+    )
+    expect(garisWt).toBeTruthy()
+    // 15 Des null → path pecah: minimal 2 subpath "M…".
+    const subpath = ((garisWt?.getAttribute('d') ?? '').match(/M/g) ?? []).length
+    expect(subpath).toBeGreaterThanOrEqual(2)
+  })
+
+  it('sesi tanpa load → SATU lingkaran berongga di garis dasar, bukan garis nol', () => {
+    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+
+    const penanda = container.querySelectorAll('[data-testid="penanda-tanpa-beban"]')
+    expect(penanda).toHaveLength(1) // hanya 15 Des
+    expect(penanda[0].tagName.toLowerCase()).toBe('circle')
+    // Hanya 2 seri garis (wt + cal) — tidak ada garis "0 kg".
+    expect(container.querySelectorAll('path.recharts-line-curve')).toHaveLength(2)
   })
 
   it('label sumbu Y "Volume (kg)" — angka tick polos tanpa kg', () => {
@@ -125,37 +220,30 @@ describe('DashboardCharts — dua kartu grafik (revisi 24 Des 2026)', () => {
 
     // Recharts v3 memberi kelas `recharts-label` pada label sumbu.
     const label = container.querySelector(
-      'section[aria-label="Volume per workout"] text.recharts-label',
+      'section[aria-label="Volume per hari"] text.recharts-label',
     )
     expect(label?.textContent).toBe('Volume (kg)')
 
     const tick = Array.from(
       container.querySelectorAll(
-        'section[aria-label="Volume per workout"] .recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value',
+        'section[aria-label="Volume per hari"] .recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value',
       ),
     ).map((el) => el.textContent ?? '')
     expect(tick.length).toBeGreaterThan(0)
     expect(tick.every((t) => !t.includes('kg'))).toBe(true)
   })
+
+  it('legenda seri: Weight training + Calisthenics + Tanpa beban (campuran)', () => {
+    render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
+    const volume = screen.getByRole('region', { name: 'Volume per hari' })
+    expect(volume.textContent).toContain('Weight training')
+    expect(volume.textContent).toContain('Calisthenics')
+    expect(volume.textContent).toContain('Tanpa beban')
+  })
 })
 
-describe('DashboardCharts — penanda "tanpa beban" (§7.1, keputusan user)', () => {
-  it('sesi tanpa load → lingkaran berongga, BUKAN batang 0', () => {
-    const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
-
-    const penanda = container.querySelectorAll('[data-testid="penanda-tanpa-beban"]')
-    expect(penanda).toHaveLength(1)
-    expect(penanda[0].tagName.toLowerCase()).toBe('circle')
-
-    // Batang volume HANYA untuk sesi ber-beban (a): wt + cal.
-    // Sesi 'bw' tidak menyumbang path batang sama sekali.
-    const batang = container.querySelectorAll(
-      'section[aria-label="Volume per workout"] path.recharts-rectangle',
-    )
-    expect(batang).toHaveLength(2)
-  })
-
-  it('seluruh sesi tanpa load → catatan, tanpa SVG volume & tanpa "0 kg"', () => {
+describe('DashboardCharts — seluruh sesi tanpa load (§7.1, keputusan user)', () => {
+  it('catatan N/A, tanpa SVG volume & tanpa "0 kg"', () => {
     const items = [
       sesi('bw1', '2026-12-15', {
         volume: null,
@@ -170,28 +258,29 @@ describe('DashboardCharts — penanda "tanpa beban" (§7.1, keputusan user)', ()
     ]
     const { container } = render(<DashboardCharts items={items} rentang={RENTANG} />)
 
-    const volume = screen.getByRole('region', { name: 'Volume per workout' })
+    const volume = screen.getByRole('region', { name: 'Volume per hari' })
     expect(volume.textContent).toContain('Tidak ada beban eksternal tercatat.')
     expect(volume.querySelector('svg.recharts-surface')).toBeNull()
     expect(container.textContent).not.toContain('0 kg')
 
-    // Grafik Aktivitas tetap tampil (itu bukan soal beban).
-    expect(screen.getByRole('region', { name: 'Aktivitas' }).querySelector('svg.recharts-surface')).not.toBeNull()
+    // Heatmap Aktivitas tetap tampil (itu bukan soal beban).
+    expect(screen.getByRole('grid')).toBeTruthy()
     // Legenda penanda tidak menyesatkan bila tak ada penanda.
-    expect(screen.getByRole('region', { name: 'Volume per workout' }).textContent).not.toContain('Tanpa beban')
+    expect(volume.textContent).not.toContain('Tanpa beban')
   })
 })
 
 describe('DashboardCharts — area SELALU tampil (keputusan user)', () => {
   it('periode kosong (tanpa sesi) → kedua kartu tetap ada dengan catatan', () => {
-    const { container } = render(<DashboardCharts items={[]} rentang={RENTANG} />)
+    render(<DashboardCharts items={[]} rentang={RENTANG} />)
 
     const aktivitas = screen.getByRole('region', { name: 'Aktivitas' })
-    const volume = screen.getByRole('region', { name: 'Volume per workout' })
+    const volume = screen.getByRole('region', { name: 'Volume per hari' })
     expect(aktivitas.textContent).toContain('Belum ada workout pada periode ini.')
     expect(volume.textContent).toContain('Belum ada workout pada periode ini.')
-    // Tidak ada SVG — catatan menggantikan area, tinggi tetap.
-    expect(container.querySelectorAll('svg.recharts-surface')).toHaveLength(0)
+    // Tidak ada grid/SVG — catatan menggantikan area, tinggi tetap.
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(document.querySelectorAll('svg.recharts-surface')).toHaveLength(0)
     expect(aktivitas.querySelector('[data-testid="catatan-kosong"]')).not.toBeNull()
     expect(volume.querySelector('[data-testid="catatan-kosong"]')).not.toBeNull()
   })
@@ -204,24 +293,6 @@ describe('DashboardCharts — area SELALU tampil (keputusan user)', () => {
   })
 })
 
-describe('TooltipActivity — tanggal + jumlah workout', () => {
-  it('aktif → tanggal lengkap + jumlah workout', () => {
-    render(<TooltipActivity active payload={[{ payload: { tanggal: '2026-12-18', jumlah: 2 } }]} />)
-    expect(screen.getByText('18 Des 2026')).toBeTruthy()
-    expect(screen.getByText('2 workout')).toBeTruthy()
-  })
-
-  it('jumlah 0 → "Tidak ada workout" (bukan "0 workout")', () => {
-    render(<TooltipActivity active payload={[{ payload: { tanggal: '2026-12-18', jumlah: 0 } }]} />)
-    expect(screen.getByText('Tidak ada workout')).toBeTruthy()
-  })
-
-  it('tidak aktif / tanpa payload → tidak ada isi', () => {
-    const { container } = render(<TooltipActivity active={false} />)
-    expect(container.textContent).toBe('')
-  })
-})
-
 describe('TooltipVolume — split kategori + penanda (§7.1)', () => {
   it('aktif → tanggal + nilai per kategori id-ID bersatuan', () => {
     render(
@@ -230,7 +301,6 @@ describe('TooltipVolume — split kategori + penanda (§7.1)', () => {
         payload={[
           {
             payload: {
-              id: 'a',
               date: '2026-12-18',
               wt: 600,
               cal: 12.5,
@@ -250,7 +320,7 @@ describe('TooltipVolume — split kategori + penanda (§7.1)', () => {
       <TooltipVolume
         active
         payload={[
-          { payload: { id: 'bw', date: '2026-12-15', wt: null, cal: null, tanpaBeban: true } },
+          { payload: { date: '2026-12-15', wt: null, cal: null, tanpaBeban: true } },
         ]}
       />,
     )
@@ -263,7 +333,7 @@ describe('TooltipVolume — split kategori + penanda (§7.1)', () => {
       <TooltipVolume
         active
         payload={[
-          { payload: { id: 'x', date: '2026-12-18', wt: 300, cal: null, tanpaBeban: false } },
+          { payload: { date: '2026-12-18', wt: 300, cal: null, tanpaBeban: false } },
         ]}
       />,
     )

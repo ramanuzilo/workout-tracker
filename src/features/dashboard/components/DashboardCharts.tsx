@@ -1,18 +1,24 @@
 // ============================================================
 // EVOLTRA — grafik Dashboard (revisi user 24 Des 2026: "sebelum
-// Workout terakhir berikan grafik"; UI_UX_SPEC §6.2 disesuaikan —
-// sebelumnya prinsip lama melarang chart di Dashboard)
+// Workout terakhir berikan grafik"; putaran 2 — keputusan user:
+// Aktivitas = HEATMAP, Volume = LINE CHART 2 seri;
+// UI_UX_SPEC §6.2 disesuaikan — prinsip lama melarang chart di
+// Dashboard sudah dicabut)
 //
 // DUA kartu grafik (mengikuti periode aktif 7/30/Semua):
-// 1. **Aktivitas** — jumlah workout per hari (0 = hari tanpa
-//    workout, celah terbaca). Rentang `'all'` panjang → mingguan
-//    (lihat `chart-data.ts`).
-// 2. **Volume per workout** — batang bertumpuk per kategori:
-//    weight training (`--color-chart-wt`) vs calisthenics
-//    (`--color-chart-cal`, = beban tambahan). Sesi TANPA external
-//    load → penanda lingkaran berongga pada garis dasar + legenda
-//    "Tanpa beban" — BUKAN batang 0 kg (§7.1; keputusan user:
-//    kalistenik murni tidak memalsukan angka).
+// 1. **Aktivitas** — HEATMAP gaya GitHub (bukan bar): sel per hari,
+//    nada `--color-primary` bertingkat (opacity 10/40/100 → 0 / 1 /
+//    2+ workout). Strip 1 baris untuk rentang pendek (≤ 42 titik),
+//    grid 7 baris (kolom = minggu) untuk rentang panjang harian,
+//    strip khusus untuk bucket mingguan `'all'` (lihat
+//    `chart-data.ts`). Tiap sel punya `aria-label` tanggal + jumlah.
+// 2. **Volume per hari** — LINE CHART 2 seri per tanggal (dua
+//    workout sehari digabung — keputusan user): weight training
+//    (`--color-chart-wt`) vs calisthenics (`--color-chart-cal`).
+//    `connectNulls={false}` → hari tanpa workout jadi GAP (§9.1 #4,
+//    konsisten Progress). Sesi TANPA external load → penanda lingkaran
+//    berongga pada garis dasar + legenda "Tanpa beban" — BUKAN 0 kg
+//    (§7.1; keputusan user: kalistenik murni tidak memalsukan angka).
 //
 // Aturan yang dipegang:
 // - Area grafik SELALU tampil bila halaman menampilkan data
@@ -24,14 +30,16 @@
 //   `prefers-reduced-motion` (§9.5).
 // - Tooltip kustom token tema (bukan gaya bawaan Recharts putih).
 // - Recharts hanya di-chunk ini (di-`React.lazy` DashboardPage) —
-//   bundle awal tetap tanpa recharts (keputusan T3-07).
-// - Tinggi tetap: activity 112 px, volume 180 px (compact, mobile).
+//   bundle awal tetap tanpa recharts (keputusan T3-07). Heatmap
+//   sendiri murni HTML — tidak butuh Recharts.
+// - Tinggi tetap: aktivitas 112 px, volume 180 px (compact, mobile).
 // ============================================================
 
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -40,15 +48,17 @@ import {
 import { formatNumberID } from '@/lib/calculations'
 import { formatDateID, formatTanggalPendek } from '@/lib/date'
 import {
+  gridAktivitas,
   titikActivity,
   titikVolume,
+  type TitikActivity,
   type TitikVolume,
 } from '../chart-data'
 import type { SessionSummary } from '@/types/domain'
 
 /** Tinggi kartu Aktivitas (px). */
 export const TINGGI_ACTIVITY = 112
-/** Tinggi kartu Volume per workout (px). */
+/** Tinggi kartu Volume per hari (px). */
 export const TINGGI_VOLUME = 180
 
 const MARGIN = { top: 8, right: 8, bottom: 0, left: 0 }
@@ -56,6 +66,9 @@ const TICK_STYLE = { fontSize: 12, fill: 'var(--color-text-muted)' }
 
 /** Maks label X agar tidak menumpuk (pola `intervalLabelX` Progress). */
 const MAKS_LABEL_X = 8
+
+/** Di atas jumlah ini, titik garis (dot) disembunyikan — hanya garis. */
+const MAKS_DOT = 40
 
 /** Interval label X Recharts: tampilkan ≤ ~8 label (skip sisanya). */
 function intervalX(jumlahTitik: number): number {
@@ -77,33 +90,34 @@ function Catatan({ tinggi, children }: { tinggi: number; children: string }) {
 }
 
 // ------------------------------------------------------------
-// Tooltip
+// Heatmap Aktivitas (murni HTML — tanpa Recharts)
 // ------------------------------------------------------------
 
-interface BarisActivity {
-  tanggal: string
-  jumlah: number
+/** Nada sel: 0 = 10%, 1 = 40%, 2+ = 100% opasitas `--color-primary`. */
+const OPACITY_LEVEL = ['opacity-10', 'opacity-40', 'opacity-100'] as const
+
+/** Level nada dari jumlah workout (dipotong di 2 → label legenda "2+"). */
+function levelNada(jumlah: number): 0 | 1 | 2 {
+  if (jumlah <= 0) return 0
+  return jumlah === 1 ? 1 : 2
 }
 
-export function TooltipActivity({
-  active,
-  payload,
-}: {
-  active?: boolean
-  payload?: ReadonlyArray<{ payload?: BarisActivity }>
-}) {
-  if (!active || !payload || payload.length === 0) return null
-  const baris = payload[0]?.payload
-  if (!baris) return null
-  return (
-    <div className="rounded-control border border-line bg-surface px-2 py-1 text-xs text-ink shadow-raised">
-      <p className="font-medium">{formatDateID(baris.tanggal)}</p>
-      <p className="tabular-nums">
-        {baris.jumlah > 0 ? `${baris.jumlah} workout` : 'Tidak ada workout'}
-      </p>
-    </div>
-  )
+/** Label tanggal di bawah heatmap: awal, tengah, akhir (dedupe). */
+function labelBawah(titik: TitikActivity[], mode: 'strip' | 'grid'): string[] {
+  if (titik.length === 0) return []
+  let indeks: number[]
+  if (mode === 'strip') {
+    indeks = [0, Math.floor((titik.length - 1) / 2), titik.length - 1]
+  } else {
+    const kolom = Math.ceil(titik.length / 7)
+    indeks = [0, Math.floor((kolom - 1) / 2) * 7, Math.min((kolom - 1) * 7, titik.length - 1)]
+  }
+  return [...new Set(indeks)].map((i) => formatTanggalPendek(titik[i].tanggal))
 }
+
+// ------------------------------------------------------------
+// Tooltip
+// ------------------------------------------------------------
 
 export function TooltipVolume({
   active,
@@ -137,35 +151,6 @@ export function TooltipVolume({
 }
 
 // ------------------------------------------------------------
-// Penanda "tanpa beban" — lingkaran berongga di garis dasar
-// ------------------------------------------------------------
-
-/** Bentuk kustom segmen `penanda` (value 0) → lingkaran, bukan batang. */
-function PenandaBeban(props: {
-  x?: number
-  y?: number
-  width?: number
-  /** Baris data — Recharts memanggil shape untuk SEMUA baris stack (null stack → 0), jadi guard di sini. */
-  payload?: { tanpaBeban?: boolean }
-}) {
-  const { x = 0, y = 0, width = 0, payload } = props
-  // Hanya sesi TANPA beban yang mendapat penanda; baris ber-beban
-  // tidak boleh ikut melingkar di puncak stack-nya (§7.1).
-  if (payload?.tanpaBeban !== true) return null
-  return (
-    <circle
-      data-testid="penanda-tanpa-beban"
-      cx={x + width / 2}
-      cy={y}
-      r={4}
-      fill="var(--color-surface)"
-      stroke="var(--color-text-muted)"
-      strokeWidth={2}
-    />
-  )
-}
-
-// ------------------------------------------------------------
 // Kartu
 // ------------------------------------------------------------
 
@@ -178,55 +163,95 @@ export interface DashboardChartsProps {
 
 export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
   const aktivitas = titikActivity(items, rentang)
+  const grid = gridAktivitas(aktivitas)
   const volume = titikVolume(items)
   const adaWorkout = items.length > 0
   const adaBeban = items.some((s) => s.volume !== null)
   const adaTanpaBeban = items.some((s) => s.volume === null)
 
-  const barisVolume = volume.map((t) => ({
-    ...t,
-    // Segmen penanda: 0 (tampil di garis dasar) bila tanpa beban;
-    // null → Recharts tidak merender segmen.
-    penanda: t.tanpaBeban ? 0 : null,
-  }))
+  // Dot seri hanya bila titik sedikit; penanda SELALU tampil.
+  const dotSerif = volume.length <= MAKS_DOT
+
+  // Tanggal dengan sesi tanpa load → lingkaran berongga di garis
+  // dasar. ReferenceDot (bukan dot seri) karena ReactElement `dot`
+  // di-clone Recharts untuk SETIAP titik — termasuk yang null.
+  const tanggalTanpaBeban = volume.filter((t) => t.tanpaBeban).map((t) => t.date)
 
   return (
     <div className="mt-4 space-y-3" data-testid="grafik-dashboard">
-      {/* 1. Aktivitas — ada/tidaknya workout per hari. */}
+      {/* 1. Aktivitas — heatmap: nada = jumlah workout per hari. */}
       <section
         aria-label="Aktivitas"
         className="rounded-card border border-line bg-surface p-4"
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ink">Aktivitas</h2>
-          <span className="text-xs text-ink-muted">Workout per hari</span>
+          <span className="text-xs text-ink-muted">
+            {aktivitas.satuan === 'minggu' ? 'Workout per minggu' : 'Workout per hari'}
+          </span>
         </div>
         {adaWorkout ? (
-          <ResponsiveContainer width="100%" height={TINGGI_ACTIVITY}>
-            <BarChart data={aktivitas} margin={MARGIN}>
-              <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
-              <XAxis
-                dataKey="tanggal"
-                tickFormatter={formatTanggalPendek}
-                interval={intervalX(aktivitas.length)}
-                tick={TICK_STYLE}
-                tickLine={false}
-                axisLine={{ stroke: 'var(--color-border)' }}
-              />
-              {/* Skala dari 0: batang = jumlah workout hari itu. */}
-              <YAxis hide domain={[0, 'auto']} />
-              <Tooltip
-                content={<TooltipActivity />}
-                cursor={{ stroke: 'var(--color-border)' }}
-              />
-              <Bar
-                dataKey="jumlah"
-                fill="var(--color-primary)"
-                radius={[2, 2, 0, 0]}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          <div data-testid="heatmap-aktivitas" className="space-y-2">
+            <div
+              role="grid"
+              aria-label={`Heatmap ${
+                aktivitas.satuan === 'minggu' ? 'mingguan' : 'harian'
+              } — nada menunjukkan jumlah workout`}
+              className="grid gap-[2px]"
+            >
+              {grid.baris.map((baris, ri) => (
+                <div
+                  key={ri}
+                  role="row"
+                  className={`grid gap-[2px] ${grid.mode === 'strip' ? 'h-6' : 'h-3'}`}
+                  style={{ gridTemplateColumns: `repeat(${Math.max(baris.length, 1)}, minmax(0, 1fr))` }}
+                >
+                  {baris.map((sel, ci) =>
+                    sel ? (
+                      <div
+                        key={ci}
+                        role="gridcell"
+                        aria-label={`${formatDateID(sel.tanggal)}: ${sel.jumlah} workout`}
+                        title={`${formatDateID(sel.tanggal)} — ${sel.jumlah} workout`}
+                        data-level={levelNada(sel.jumlah)}
+                        className={`rounded-[2px] bg-[var(--color-primary)] ${
+                          OPACITY_LEVEL[levelNada(sel.jumlah)]
+                        }`}
+                      />
+                    ) : (
+                      <div key={ci} role="gridcell" aria-hidden="true" />
+                    ),
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Label tanggal subset (awal–tengah–akhir). */}
+            <div className="flex justify-between text-[10px] tabular-nums text-ink-muted">
+              {labelBawah(aktivitas.titik, grid.mode).map((t) => (
+                <span key={t}>{t}</span>
+              ))}
+            </div>
+
+            {/* Skala nada — warna bukan satu-satunya pembeda: setiap
+                sel punya aria-label jumlah workout (§2.3 aturan). */}
+            <ul
+              className="flex items-center gap-3 text-[10px] text-ink-muted"
+              aria-label="Skala jumlah workout per titik"
+            >
+              {[0, 1, 2].map((lvl) => (
+                <li key={lvl} className="flex items-center gap-1">
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 rounded-[2px] bg-[var(--color-primary)] ${
+                      OPACITY_LEVEL[lvl as 0 | 1 | 2]
+                    }`}
+                  />
+                  {lvl === 2 ? '2+' : lvl}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : (
           <Catatan tinggi={TINGGI_ACTIVITY}>
             Belum ada workout pada periode ini.
@@ -234,14 +259,14 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
         )}
       </section>
 
-      {/* 2. Volume per workout — batang terpisah weight training vs
-          calisthenics; sesi tanpa load → penanda berongga. */}
+      {/* 2. Volume per hari — line 2 seri; sesi tanpa load →
+          penanda berongga di garis dasar. */}
       <section
-        aria-label="Volume per workout"
+        aria-label="Volume per hari"
         className="rounded-card border border-line bg-surface p-4"
       >
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">Volume per workout</h2>
+          <h2 className="text-sm font-semibold text-ink">Volume per hari</h2>
         </div>
 
         {/* Legenda seri (token warna — §9.7). */}
@@ -249,14 +274,14 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
           <li className="flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="h-2.5 w-2.5 rounded-[2px] bg-[var(--color-chart-wt)]"
+              className="h-0.5 w-4 rounded-full bg-[var(--color-chart-wt)]"
             />
             Weight training
           </li>
           <li className="flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="h-2.5 w-2.5 rounded-[2px] bg-[var(--color-chart-cal)]"
+              className="h-0.5 w-4 rounded-full bg-[var(--color-chart-cal)]"
             />
             Calisthenics
           </li>
@@ -277,24 +302,26 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
           </Catatan>
         ) : !adaBeban ? (
           /* N/A ≠ 0 (§7.1): sampaikan sebagai informasi, jangan
-             sumbu kosong / batang nol (keputusan user poin 1). */
+             sumbu kosong / garis nol (keputusan user poin 1). */
           <Catatan tinggi={TINGGI_VOLUME}>
             Tidak ada beban eksternal tercatat.
           </Catatan>
         ) : (
           <ResponsiveContainer width="100%" height={TINGGI_VOLUME}>
-            <BarChart data={barisVolume} margin={MARGIN}>
+            <LineChart data={volume} margin={MARGIN}>
               <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
               <XAxis
                 dataKey="date"
                 tickFormatter={formatTanggalPendek}
-                interval={intervalX(barisVolume.length)}
+                interval={intervalX(volume.length)}
                 tick={TICK_STYLE}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--color-border)' }}
               />
               {/* Sumbu Y berlabel satuan → angka tick polos (kg di
-                  label, bukan di tiap nilai — konsisten poin 5). */}
+                  label, bukan di tiap nilai — konsisten poin 5);
+                  domain dari 0 agar penanda "tanpa beban" berada di
+                  garis dasar yang sama. */}
               <YAxis
                 domain={[0, 'auto']}
                 tickFormatter={(v) => formatNumberID(Number(v))}
@@ -313,25 +340,45 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
                 content={<TooltipVolume />}
                 cursor={{ stroke: 'var(--color-border)' }}
               />
-              <Bar
+              {/* Hari tanpa workout → null → gap (connectNulls
+                  false, §9.1 #4 — konsisten Progress). */}
+              <Line
                 dataKey="wt"
-                stackId="v"
-                fill="var(--color-chart-wt)"
+                stroke="var(--color-chart-wt)"
+                strokeWidth={2}
+                dot={dotSerif ? { r: 2.5, fill: 'var(--color-chart-wt)' } : false}
+                connectNulls={false}
                 isAnimationActive={false}
               />
-              <Bar
+              <Line
                 dataKey="cal"
-                stackId="v"
-                fill="var(--color-chart-cal)"
+                stroke="var(--color-chart-cal)"
+                strokeWidth={2}
+                dot={dotSerif ? { r: 2.5, fill: 'var(--color-chart-cal)' } : false}
+                connectNulls={false}
                 isAnimationActive={false}
               />
-              <Bar
-                dataKey="penanda"
-                stackId="v"
-                shape={PenandaBeban}
-                isAnimationActive={false}
-              />
-            </BarChart>
+              {/* Penanda "tanpa beban": lingkaran berongga di garis
+                  dasar per tanggal tanpa load — ReferenceDot, bukan
+                  dot seri (ReactElement dot dirender utk semua titik
+                  termasuk null). Stroke seri tidak perlu `none`. */}
+              {tanggalTanpaBeban.map((tgl) => (
+                <ReferenceDot
+                  key={tgl}
+                  x={tgl}
+                  y={0}
+                  shape={
+                    <circle
+                      data-testid="penanda-tanpa-beban"
+                      r={4}
+                      fill="var(--color-surface)"
+                      stroke="var(--color-text-muted)"
+                      strokeWidth={2}
+                    />
+                  }
+                />
+              ))}
+            </LineChart>
           </ResponsiveContainer>
         )}
       </section>
