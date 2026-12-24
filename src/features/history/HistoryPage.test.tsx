@@ -155,6 +155,21 @@ describe('HistoryPage — daftar & pengelompokan (T3-02)', () => {
     expect(document.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
   })
 
+  it('chip seragam — minWidth = angka terpanjang per kolom, kolom sejajar (revisi poin 2)', () => {
+    renderHalaman()
+
+    const minWidth = (label: string) =>
+      screen
+        .getAllByText(label)
+        .map((e) => (e.parentElement as HTMLElement).style.minWidth)
+
+    // Volume terpanjang "1.700" → 5ch di SEMUA item (termasuk N/A).
+    expect(minWidth('Volume (kg)')).toEqual(['5ch', '5ch', '5ch'])
+    // Exercise terpanjang "2", Set terpanjang "4" → 1ch seragam.
+    expect(minWidth('Exercise')).toEqual(['1ch', '1ch', '1ch'])
+    expect(minWidth('Set')).toEqual(['1ch', '1ch', '1ch'])
+  })
+
   it('dua bulan → dua label berurutan (Desember lalu November)', () => {
     h.useHistory.mockReturnValue(
       state({

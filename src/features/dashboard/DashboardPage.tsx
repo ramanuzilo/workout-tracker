@@ -87,7 +87,7 @@ import { formatNumberID } from '@/lib/calculations'
 import { formatRentangID, rentangHariTerakhir } from '@/lib/date'
 import type { ListSessionsResult } from '@/features/history/api'
 import type { DashboardPeriod } from '@/types/domain'
-import { HistoryItem } from '@/features/history/components/HistoryItem'
+import { HistoryItem, hitungLebarChip } from '@/features/history/components/HistoryItem'
 import { SummaryCard } from './components/SummaryCard'
 
 // Grafik Dashboard di-lazy (revisi user 24 Des 2026): Recharts tetap
@@ -163,6 +163,9 @@ export function DashboardPage() {
   }, [daftar.data, periode])
 
   const items = periodeDaftar === periode ? (daftar.data?.items ?? []) : []
+  // Lebar chip seragam = angka terpanjang pada daftar yang tampil —
+  // kolom Volume/Exercise/Set sejajar antar item (revisi poin 2).
+  const lebarChip = hitungLebarChip(items.slice(0, DAFTAR_LIMIT))
   const data = ringkasan.data
 
   const memuatAwal = data === null && ringkasan.loading
@@ -416,7 +419,7 @@ export function DashboardPage() {
                   {items.length > 0 ? (
                     <ul className="space-y-3">
                       {items.slice(0, DAFTAR_LIMIT).map((s) => (
-                        <HistoryItem key={s.id} session={s} />
+                        <HistoryItem key={s.id} session={s} lebar={lebarChip} />
                       ))}
                     </ul>
                   ) : memuatDaftar ? (

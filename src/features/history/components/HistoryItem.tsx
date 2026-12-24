@@ -47,22 +47,59 @@ const IKON_CHEVRON = (
 )
 
 /** Chip metrik gaya `history_card.png`: label kecil di atas, angka bold. */
-function Chip({ label, nilai }: { label: string; nilai: string }) {
+function Chip({
+  label,
+  nilai,
+  minWidth,
+}: {
+  label: string
+  nilai: string
+  minWidth?: number
+}) {
   return (
-    <span className="flex shrink-0 flex-col items-center rounded-xl border border-line px-2 py-1">
+    <span
+      className="flex shrink-0 flex-col items-center rounded-xl border border-line px-2 py-1"
+      style={minWidth ? { minWidth: `${minWidth}ch` } : undefined}
+    >
       <span className="text-[10px] font-medium text-ink-muted">{label}</span>
       <span className="text-base font-bold tabular-nums text-ink">{nilai}</span>
     </span>
   )
 }
 
-export interface HistoryItemProps {
-  session: SessionSummary
+/** Lebar chip per kolom (ch) untuk daftar item. */
+export interface LebarChip {
+  vol: number
+  ex: number
+  set: number
 }
 
-export function HistoryItem({ session }: HistoryItemProps) {
+/** Hitung lebar chip = string terpanjang tiap kolom pada `items`. */
+export function hitungLebarChip(items: SessionSummary[]): LebarChip {
+  const lebar: LebarChip = { vol: 0, ex: 0, set: 0 }
+  for (const s of items) {
+    const vol = s.volume === null ? 'N/A' : formatNumberID(s.volume)
+    lebar.vol = Math.max(lebar.vol, vol.length)
+    lebar.ex = Math.max(lebar.ex, String(s.exerciseCount).length)
+    lebar.set = Math.max(lebar.set, String(s.setCount).length)
+  }
+  return lebar
+}
+
+export interface HistoryItemProps {
+  session: SessionSummary
+  /**
+   * Lebar chip (dalam `ch`) per kolom = string terpanjang di seluruh
+   * daftar — diseragamkan agar kolom Volume/Exercise/Set sejajar
+   * antar item (revisi poin 2 lanjutan). Default: dari sesi ini saja.
+   */
+  lebar?: LebarChip
+}
+
+export function HistoryItem({ session, lebar }: HistoryItemProps) {
   // Angka polos — satuan sudah ada di label chip "Volume (kg)".
   const volume = session.volume === null ? 'N/A' : formatNumberID(session.volume)
+  const w = lebar ?? hitungLebarChip([session])
 
   return (
     <li className="min-w-0">
@@ -77,11 +114,11 @@ export function HistoryItem({ session }: HistoryItemProps) {
           </p>
         </div>
 
-        {/* Tengah: 3 chip metrik (revisi poin 2). */}
+        {/* Tengah: 3 chip metrik — lebar seragam (kolom sejajar). */}
         <div className="flex shrink-0 items-center gap-1.5">
-          <Chip label="Volume (kg)" nilai={volume} />
-          <Chip label="Exercise" nilai={String(session.exerciseCount)} />
-          <Chip label="Set" nilai={String(session.setCount)} />
+          <Chip label="Volume (kg)" nilai={volume} minWidth={w.vol} />
+          <Chip label="Exercise" nilai={String(session.exerciseCount)} minWidth={w.ex} />
+          <Chip label="Set" nilai={String(session.setCount)} minWidth={w.set} />
         </div>
 
         {IKON_CHEVRON}
