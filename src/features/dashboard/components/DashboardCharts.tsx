@@ -269,13 +269,14 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
               ))}
             </div>
 
-            {/* Tooltip saat ditekan (mobile) — role status agar
-                screen reader ikut mengumumkan (§2.3). */}
+            {/* Tooltip saat ditekan (mobile) — ujung kanan sejajar
+                legend 0·1·2+ di kiri (sentuhan akhir 24 Des 2026);
+                role status agar screen reader ikut mengumumkan (§2.3). */}
             {selAktif && (
               <p
                 role="status"
                 data-testid="tooltip-heatmap"
-                className="w-fit rounded-control border border-line bg-surface px-2 py-1 text-xs tabular-nums text-ink shadow-raised"
+                className="absolute bottom-3 right-4 rounded-control border border-line bg-surface px-2 py-1 text-xs tabular-nums text-ink shadow-raised"
               >
                 {formatDateID(selAktif.tanggal)} · {selAktif.jumlah} workout
               </p>

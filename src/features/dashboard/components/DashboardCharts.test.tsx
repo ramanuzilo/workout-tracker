@@ -171,6 +171,10 @@ describe('Heatmap Aktivitas — sel, aria-label, nada (keputusan user)', () => {
     expect(tooltip.textContent).toContain('13 Des 2026')
     expect(tooltip.textContent).toContain('2 workout')
     expect(tooltip.getAttribute('role')).toBe('status')
+    // Ujung kanan bawah kartu, sejajar legend 0·1·2+ di kiri.
+    expect(tooltip.className).toContain('absolute')
+    expect(tooltip.className).toContain('right-4')
+    expect(tooltip.className).toContain('bottom-3')
     expect(sel.getAttribute('aria-selected')).toBe('true')
 
     // Tekan sel yang sama → tutup.
