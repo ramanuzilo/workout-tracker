@@ -137,6 +137,19 @@ describe('HistoryPage — daftar & pengelompokan (T3-02)', () => {
     expect(hrefItem()).toEqual(['/workout/s1', '/workout/s2', '/workout/s3'])
   })
 
+  it('header SATU KOLOM: judul → filter → counter (revisi poin 3)', () => {
+    renderHalaman()
+
+    const h1 = screen.getByRole('heading', { level: 1, name: 'History' })
+    const filter = screen.getByRole('group', { name: 'Filter tanggal' })
+    const counter = screen.getByText('0 workout')
+    const sebelum = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    expect(sebelum(h1, filter)).toBe(true)
+    expect(sebelum(filter, counter)).toBe(true)
+  })
+
   it('anatomi item: judul+tanggal kiri, 3 chip Volume/Exercise/Set + chevron (revisi poin 2)', () => {
     renderHalaman()
 

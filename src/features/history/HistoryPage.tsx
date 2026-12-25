@@ -19,7 +19,8 @@
 //   Dari > Sampai → error inline dan filter TIDAK diterapkan
 // - counter "N workout" = TOTAL tanpa filter (§6.7 wireframe;
 //   acceptance: filter tidak mengubah angka di luar daftar) —
-//   sekaligus pembeda empty total vs empty filter
+//   sekaligus pembeda empty total vs empty filter; urutan header
+//   SATU KOLOM: judul → filter → counter (revisi 25 Des 2026)
 // - empty total: **"Belum ada riwayat"** + **Mulai Workout**;
 //   empty filter: **"Tidak ada workout pada periode ini"** +
 //   **Tampilkan 30 hari** (dari preset 7) / **Tampilkan semua**
@@ -236,48 +237,44 @@ export function HistoryPage() {
 
   return (
     <>
+      {/* Header URUTAN SATU KOLOM (revisi user 25 Des 2026):
+          judul → filter → total workout. Sebelumnya counter menempel
+          di bawah judul dan desktop memakai baris 2 kolom. */}
       <header className="mb-4">
-        <div className="sm:flex sm:items-start sm:justify-between sm:gap-4">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold text-ink">History</h1>
-            {/* Counter TOTAL tanpa filter (§6.7); bila gagal → senyap. */}
-            {hitung.data !== null && (
-              <p className="mt-0.5 text-sm text-ink-muted">{hitung.data} workout</p>
-            )}
-          </div>
+        <h1 className="text-xl font-bold text-ink">History</h1>
 
-          {/* Chips filter — scroll horizontal (§6.7); skeleton saat
-              loading awal (gate 300 ms §11.3 — T3-08). */}
-          <div className="mt-3 min-w-0 sm:mt-1 sm:flex-1">
-            {skeletonAwal ? (
-              <div className="flex gap-2" aria-hidden="true">
-                {PRESET.map((p) => (
-                  <Skeleton key={p.id} className="h-9 w-16 rounded-control" />
-                ))}
-              </div>
-            ) : (
-              <div
-                className="flex gap-2 overflow-x-auto pb-1"
-                role="group"
-                aria-label="Filter tanggal"
-              >
-                {PRESET.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    aria-pressed={preset === p.id}
-                    onClick={() => pilihPreset(p.id)}
-                    className={chipKelas(preset === p.id)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        {/* Chips filter — scroll horizontal (§6.7); skeleton saat
+            loading awal (gate 300 ms §11.3 — T3-08). */}
+        <div className="mt-3 min-w-0">
+          {skeletonAwal ? (
+            <div className="flex gap-2" aria-hidden="true">
+              {PRESET.map((p) => (
+                <Skeleton key={p.id} className="h-9 w-16 rounded-control" />
+              ))}
+            </div>
+          ) : (
+            <div
+              className="flex gap-2 overflow-x-auto pb-1"
+              role="group"
+              aria-label="Filter tanggal"
+            >
+              {PRESET.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={preset === p.id}
+                  onClick={() => pilihPreset(p.id)}
+                  className={chipKelas(preset === p.id)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Panel Kustom (§6.7): tanggal Dari / Sampai + tombol Terapkan. */}
+        {/* Panel Kustom (§6.7): tanggal Dari / Sampai + tombol
+            Terapkan — menempel pada filter (di atas counter). */}
         {preset === 'custom' && (
           <form
             onSubmit={terapkanKustom}
@@ -314,6 +311,12 @@ export function HistoryPage() {
               </Button>
             </div>
           </form>
+        )}
+
+        {/* Counter TOTAL tanpa filter (§6.7) — urutan terakhir setelah
+            judul & filter (revisi 25 Des 2026); bila gagal → senyap. */}
+        {hitung.data !== null && (
+          <p className="mt-1.5 text-sm text-ink-muted">{hitung.data} workout</p>
         )}
       </header>
 
