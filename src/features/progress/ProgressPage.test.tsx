@@ -390,6 +390,56 @@ describe('ProgressPage — tabel alternatif (§9.6)', () => {
   })
 })
 
+describe('ProgressPage — filter rentang (revisi poin 4, 25 Des 2026)', () => {
+  it('ikon di ujung kanan judul chart → panel floating → Terapkan → tabel ikut terfilter', async () => {
+    progresPerId[BENCH.id] = stateProgres(TIGA)
+    const user = userEvent.setup()
+    renderProgress()
+    await pilihExercise(user, 'Bench Press')
+
+    // Sebelum filter: 3 tanggal di tabel.
+    expect(screen.getByText('10 Nov 2026')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+    fireEvent.change(within(panel).getByLabelText(/^Dari/), {
+      target: { value: '2026-12-01' },
+    })
+    fireEvent.change(within(panel).getByLabelText(/^Sampai/), {
+      target: { value: '2026-12-31' },
+    })
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+
+    // 10 Nov keluar dari rentang; tanggal Des tetap.
+    expect(screen.queryByText('10 Nov 2026')).toBeNull()
+    expect(screen.getByText('3 Des 2026')).toBeTruthy()
+    expect(screen.getByText('5 Des 2026')).toBeTruthy()
+  })
+
+  it('rentang tanpa data → catatan + "Tampilkan semua tanggal" memulihkan', async () => {
+    progresPerId[BENCH.id] = stateProgres(TIGA)
+    const user = userEvent.setup()
+    renderProgress()
+    await pilihExercise(user, 'Bench Press')
+
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+    fireEvent.change(within(panel).getByLabelText(/^Dari/), {
+      target: { value: '2027-01-01' },
+    })
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+
+    // Kartu tetap tampil dengan catatan rentang — BUKAN "Belum ada
+    // data untuk {exercise}" (datanya ada, di luar rentang).
+    expect(screen.getByTestId('chart-tanpa-rentang')).toBeTruthy()
+    expect(screen.queryByText(/Belum ada data untuk/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Tampilkan semua tanggal' }))
+    expect(screen.queryByTestId('chart-tanpa-rentang')).toBeNull()
+    expect(screen.getByText('10 Nov 2026')).toBeTruthy()
+  })
+})
+
 describe('ProgressPage — loading (§9.7, §11.3)', () => {
   it('skeleton bentuk final muncul setelah gate 300 ms; tanpa angka 0 palsu', () => {
     vi.useFakeTimers()

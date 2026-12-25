@@ -38,6 +38,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { Button } from '@/components/ui/Button'
 import {
   JUDUL_METRIK,
   SATUAN,
@@ -53,6 +54,7 @@ import {
 import { formatNumberID } from '@/lib/calculations'
 import { formatDateID, formatTanggalPendek } from '@/lib/date'
 import type { ProgressPoint } from '@/types/domain'
+import { RentangFilter, type Rentang } from './RentangFilter'
 
 /** Tinggi chart tetap (TECH_SPEC.md §9.6 — "mis. 280 px"). */
 export const TINGGI_CHART = 280
@@ -141,16 +143,29 @@ export function IsiTooltip({ active, payload, metrik }: IsiTooltipProps) {
 }
 
 export interface ProgressChartProps {
-  /** Titik SATU exercise, terurut tanggal naik (§7.2). */
+  /** Titik SATU exercise, terurut tanggal naik (§7.2) — SUDAH
+   *  difilter halaman sesuai rentang aktif (revisi poin 4). */
   points: ProgressPoint[]
   metrik: Metrik
+  /** Rentang aktif (revisi poin 4) — panel floating ikon filter. */
+  rentang?: Rentang
+  /** Terapkan rentang baru; `{}` = tampilkan semua tanggal. */
+  onRentang?: (rentang: Rentang) => void
 }
 
-export function ProgressChart({ points, metrik }: ProgressChartProps) {
+export function ProgressChart({
+  points,
+  metrik,
+  rentang = {},
+  onRentang,
+}: ProgressChartProps) {
   const data: BarisChart[] = points.map((p) => ({
     date: p.date,
     value: nilaiTitik(p, metrik),
   }))
+  // Kosong = halaman mengirim titik terfilter yang tidak ada yang
+  // jatuh dalam rentang (kartu tetap tampil — lihat ProgressPage).
+  const kosongRentang = points.length === 0
   const tanpaBeban = semuaNull(points, metrik)
   const satuTitik = points.length === 1
 
@@ -159,12 +174,33 @@ export function ProgressChart({ points, metrik }: ProgressChartProps) {
       aria-label={JUDUL_METRIK[metrik]}
       className="rounded-card border border-line bg-surface p-4"
     >
-      <div className="mb-2 flex items-start justify-between gap-2">
+      {/* Judul + satuan + IKON FILTER di ujung kanan (revisi poin 4:
+          klik → panel floating Dari/Sampai). */}
+      <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink">{JUDUL_METRIK[metrik]}</h2>
-        <span className="text-sm text-ink-muted">{SATUAN[metrik]}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm text-ink-muted">{SATUAN[metrik]}</span>
+          <RentangFilter rentang={rentang} onChange={onRentang ?? (() => {})} />
+        </div>
       </div>
 
-      {tanpaBeban ? (
+      {kosongRentang ? (
+        /* Rentang tanpa data (revisi poin 4): kartu + ikon filter
+           tetap tampil agar rentang bisa diubah; jangan mengklaim
+           "Belum ada data untuk {exercise}" — datanya ada, hanya di
+           luar rentang (jujur, §9.1). */
+        <div
+          data-testid="chart-tanpa-rentang"
+          className="flex h-[280px] flex-col items-center justify-center gap-3 px-4 text-center"
+        >
+          <p className="text-sm text-ink-muted">Tidak ada data pada rentang tanggal ini.</p>
+          {onRentang && (
+            <Button variant="ghost" size="sm" onClick={() => onRentang({})}>
+              Tampilkan semua tanggal
+            </Button>
+          )}
+        </div>
+      ) : tanpaBeban ? (
         /* §9.7: jangan menampilkan chart dengan sumbu kosong —
            sampaikan N/A sebagai informasi (§7.1/D19). */
         <p
@@ -217,20 +253,24 @@ export function ProgressChart({ points, metrik }: ProgressChartProps) {
         </p>
       )}
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3">
-        <div>
-          <dt className="text-xs text-ink-muted">Terakhir</dt>
-          <dd className="text-lg font-semibold tabular-nums text-ink">
-            {formatDenganSatuan(terakhir(points, metrik), metrik)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-ink-muted">Terbaik</dt>
-          <dd className="text-lg font-semibold tabular-nums text-ink">
-            {formatDenganSatuan(terbaik(points, metrik), metrik)}
-          </dd>
-        </div>
-      </dl>
+      {/* Ringkasan hanya bila ada tampilan — rentang kosong tidak
+          boleh menampilkan "Terakhir —" seolah itu data (revisi poin 4). */}
+      {!kosongRentang && (
+        <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3">
+          <div>
+            <dt className="text-xs text-ink-muted">Terakhir</dt>
+            <dd className="text-lg font-semibold tabular-nums text-ink">
+              {formatDenganSatuan(terakhir(points, metrik), metrik)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink-muted">Terbaik</dt>
+            <dd className="text-lg font-semibold tabular-nums text-ink">
+              {formatDenganSatuan(terbaik(points, metrik), metrik)}
+            </dd>
+          </div>
+        </dl>
+      )}
     </section>
   )
 }

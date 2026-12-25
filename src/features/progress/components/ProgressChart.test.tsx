@@ -17,8 +17,9 @@
 // - empty state: semua titik null (bodyweight) & satu titik (§9.7)
 // ============================================================
 
-import { render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProgressPoint } from '@/types/domain'
 import { bongkarUkuranChart, pasangUkuranChart } from '@/test/chart-jsdom'
 import { IsiTooltip, ProgressChart } from './ProgressChart'
@@ -221,3 +222,91 @@ function nilaiRingkasan(label: string): string | null {
   const dt = screen.getByText(label)
   return dt.parentElement?.querySelector('dd')?.textContent ?? null
 }
+
+describe('ProgressChart — ikon filter + panel floating (revisi poin 4)', () => {
+  it('ikon di ujung kanan judul → panel Dari/Sampai + Terapkan muncul saat diklik', async () => {
+    const user = userEvent.setup()
+    render(<ProgressChart points={WEIGHT} metrik="weight" rentang={{}} onRentang={vi.fn()} />)
+
+    const tombol = screen.getByRole('button', { name: 'Filter rentang tanggal' })
+    expect(tombol.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('dialog', { name: 'Filter rentang tanggal' })).toBeNull()
+
+    await user.click(tombol)
+
+    expect(tombol.getAttribute('aria-expanded')).toBe('true')
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+    expect(within(panel).getByLabelText(/^Dari/)).toBeTruthy()
+    expect(within(panel).getByLabelText(/^Sampai/)).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: 'Terapkan' })).toBeTruthy()
+  })
+
+  it('Terapkan valid → onChange(rentang); Dari > Sampai → error inline, tidak diterapkan', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<ProgressChart points={WEIGHT} metrik="weight" onRentang={onChange} />)
+
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+
+    // Dari > Sampai → error inline (pola Kustom §6.7), TIDAK diterapkan.
+    fireEvent.change(within(panel).getByLabelText(/^Dari/), {
+      target: { value: '2026-12-10' },
+    })
+    fireEvent.change(within(panel).getByLabelText(/^Sampai/), {
+      target: { value: '2026-12-01' },
+    })
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+    expect(screen.getByRole('alert').textContent).toContain('Tanggal Dari tidak boleh')
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Perbaiki → Terapkan sukses, panel tertutup.
+    fireEvent.change(within(panel).getByLabelText(/^Dari/), {
+      target: { value: '2026-12-01' },
+    })
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+    expect(onChange).toHaveBeenCalledWith({ from: '2026-12-01', to: '2026-12-01' })
+    expect(screen.queryByRole('dialog', { name: 'Filter rentang tanggal' })).toBeNull()
+  })
+
+  it('Escape menutup + fokus kembali ke ikon; klik di luar menutup', async () => {
+    const user = userEvent.setup()
+    render(<ProgressChart points={WEIGHT} metrik="weight" onRentang={vi.fn()} />)
+    const tombol = screen.getByRole('button', { name: 'Filter rentang tanggal' })
+
+    await user.click(tombol)
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(tombol)
+
+    await user.click(tombol)
+    await user.click(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('rentang tanpa data → catatan + aksi reset; ikon tetap ada; ringkasan disembunyikan', () => {
+    const onRentang = vi.fn()
+    const { container } = render(
+      <ProgressChart
+        points={[]}
+        metrik="weight"
+        rentang={{ from: '2027-01-01' }}
+        onRentang={onRentang}
+      />,
+    )
+
+    expect(screen.getByTestId('chart-tanpa-rentang')).toBeTruthy()
+    expect(screen.getByText('Tidak ada data pada rentang tanggal ini.')).toBeTruthy()
+    // Bukan "tanpa beban" (§9.7) dan ringkasan tidak menampilkan —.
+    expect(screen.queryByText('Tidak ada beban eksternal tercatat.')).toBeNull()
+    expect(screen.queryByText('Terakhir')).toBeNull()
+    // Ikon filter tetap ada agar rentang bisa diubah.
+    expect(screen.getByRole('button', { name: 'Filter rentang tanggal' })).toBeTruthy()
+    expect(container.querySelector('svg.recharts-surface')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tampilkan semua tanggal' }))
+    expect(onRentang).toHaveBeenCalledWith({})
+  })
+})

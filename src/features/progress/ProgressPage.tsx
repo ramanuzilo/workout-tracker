@@ -36,6 +36,13 @@
 //   §9.7); ringkasan menampilkan `—` dan tabel tetap tersedia.
 // - T3-08: banner error memakai `useBannerRetry(exercise.id)` —
 //   pesan gugur saat pengguna berganti exercise (konteks baru).
+// - Filter rentang HANYA KUSTOM (revisi poin 4, 25 Des 2026):
+//   ikon filter di ujung kanan judul chart → panel floating
+//   Dari/Sampai + Terapkan (`RentangFilter`); filter berlaku ke
+//   chart, ringkasan Terakhir/Terbaik, dan tabel; rentang tanpa
+//   data → kartu tetap tampil dengan catatan + "Tampilkan semua
+//   tanggal" (jangan mengklaim "Belum ada data" — datanya ada,
+//   hanya di luar rentang).
 // ============================================================
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -51,6 +58,7 @@ import { formatDateID } from '@/lib/date'
 import { track } from '@/lib/analytics'
 import type { Exercise, ProgressPoint } from '@/types/domain'
 import { ProgressChart } from './components/ProgressChart'
+import { cocokRentang, type Rentang } from './components/RentangFilter'
 import { LABEL_METRIK, METRIK, formatSelTabel, type Metrik } from './metrics'
 
 /** Ikon grafik garis untuk empty state (§6.8 — "ikon grafik"). */
@@ -178,6 +186,9 @@ export function ProgressPage() {
   const navigate = useNavigate()
   const [exercise, setExercise] = useState<Exercise | null>(null)
   const [metrik, setMetrik] = useState<Metrik>('weight') // default Weight §6.8
+  // Filter rentang (revisi poin 4): HANYA kustom — panel floating
+  // ikon filter di judul chart; `{}` = semua tanggal.
+  const [rentang, setRentang] = useState<Rentang>({})
   const [pilihTerbuka, setPilihTerbuka] = useState(false)
 
   const progres = useProgress(exercise?.id ?? null)
@@ -202,6 +213,11 @@ export function ProgressPage() {
   }, [exercise])
 
   const points = progres.data
+  // Titik sesuai rentang aktif (revisi poin 4) — chart, ringkasan
+  // Terakhir/Terbaik, dan tabel memakai hasil filter ini. Kosong
+  // (ada data tapi di luar rentang) BUKAN "belum ada data".
+  const pointsTampil =
+    points === null ? null : points.filter((p) => cocokRentang(p.date, rentang))
   // Belum memilih → bukan loading (useProgress menahan fetch);
   // memilih → data lama tidak dipertahankan antar exercise (guard
   // stale useProgress), jadi `points === null` = sedang memuat.
@@ -338,8 +354,17 @@ export function ProgressPage() {
           </div>
         ) : points && points.length > 0 ? (
           <>
-            <ProgressChart points={points} metrik={metrik} />
-            <TabelProgres points={points} metrik={metrik} nama={exercise.name} />
+            <ProgressChart
+              points={pointsTampil ?? []}
+              metrik={metrik}
+              rentang={rentang}
+              onRentang={setRentang}
+            />
+            {/* Tabel mengikuti rentang; rentang kosong → kartu chart
+                sudah menampilkan catatan + aksi reset (revisi poin 4). */}
+            {pointsTampil && pointsTampil.length > 0 && (
+              <TabelProgres points={pointsTampil} metrik={metrik} nama={exercise.name} />
+            )}
           </>
         ) : points ? (
           /* Exercise belum punya data (§6.8 state). */
