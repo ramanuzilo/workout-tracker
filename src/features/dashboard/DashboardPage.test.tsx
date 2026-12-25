@@ -204,15 +204,26 @@ describe('DashboardPage — urutan informasi & kartu (T3-05)', () => {
     expect(await screen.findByText('DETAIL_s1')).toBeTruthy()
   })
 
-  it('chip TETAP ukuran maksimal dari awal — vol 6ch, kolom sejajar (revisi poin 2)', () => {
+  it('chip SAMA besar semua — LEBAR_CHIP 80px di ketiga chip (revisi 25 Des)', () => {
     renderDashboard()
 
-    // Konstanta LEBAR_CHIP — seragam & stabil walau data berganti.
+    // Konstanta LEBAR_CHIP yang sama → ketiga chip identik.
+    // selector 'span' → hanya chip (bukan label kartu "Set").
     expect(
       screen
-        .getAllByText('Volume (kg)')
+        .getAllByText('Volume (kg)', { selector: 'span' })
         .map((e) => (e.parentElement as HTMLElement).style.minWidth),
-    ).toEqual(['6ch', '6ch', '6ch'])
+    ).toEqual(['80px', '80px', '80px'])
+    expect(
+      screen
+        .getAllByText('Exercise', { selector: 'span' })
+        .map((e) => (e.parentElement as HTMLElement).style.minWidth),
+    ).toEqual(['80px', '80px', '80px'])
+    expect(
+      screen
+        .getAllByText('Set', { selector: 'span' })
+        .map((e) => (e.parentElement as HTMLElement).style.minWidth),
+    ).toEqual(['80px', '80px', '80px'])
   })
 
   it('maksimal 3 item walau data lebih banyak (revisi user 24 Des 2026)', () => {

@@ -155,7 +155,7 @@ describe('HistoryPage — daftar & pengelompokan (T3-02)', () => {
     expect(document.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
   })
 
-  it('chip TETAP ukuran maksimal dari awal (6/2/2 ch) — tidak ikut data (revisi poin 2)', () => {
+  it('chip SAMA besar semua (LEBAR_CHIP 80px) — tidak ikut data (revisi 25 Des)', () => {
     renderHalaman()
 
     const minWidth = (label: string) =>
@@ -163,10 +163,11 @@ describe('HistoryPage — daftar & pengelompokan (T3-02)', () => {
         .getAllByText(label)
         .map((e) => (e.parentElement as HTMLElement).style.minWidth)
 
-    // Konstanta LEBAR_CHIP — seragam & stabil walau data berganti.
-    expect(minWidth('Volume (kg)')).toEqual(['6ch', '6ch', '6ch'])
-    expect(minWidth('Exercise')).toEqual(['2ch', '2ch', '2ch'])
-    expect(minWidth('Set')).toEqual(['2ch', '2ch', '2ch'])
+    // Konstanta LEBAR_CHIP yang sama untuk ketiga chip → identik,
+    // seragam antar item & stabil walau data berganti.
+    expect(minWidth('Volume (kg)')).toEqual(['80px', '80px', '80px'])
+    expect(minWidth('Exercise')).toEqual(['80px', '80px', '80px'])
+    expect(minWidth('Set')).toEqual(['80px', '80px', '80px'])
   })
 
   it('dua bulan → dua label berurutan (Desember lalu November)', () => {

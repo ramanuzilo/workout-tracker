@@ -17,8 +17,8 @@
 // - Volume angka POLOS di chip (unit di label "Volume (kg)" —
 //   konsisten revisi sumbu Y poin 5); `null` → `N/A` (§7.1/§7.6 —
 //   null ≠ 0, jangan tampilkan 0 kg).
-// - Chip lebar TETAP `LEBAR_CHIP` (maksimal dari awal, tidak ikut
-//   data) — kolom sejajar & stabil antar item.
+// - Chip lebar TETAP `LEBAR_CHIP` SERAGAM ketiganya (maksimal dari
+//   awal, tidak ikut data) — seperti `history_card.png`.
 // - Seluruh item adalah target tap (`Link` penuh) — tanpa tombol
 //   kecil di dalamnya; menu hapus TIDAK di list (§6.7, hapus di
 //   Session Detail).
@@ -55,40 +55,30 @@ const IKON_CHEVRON = (
   </svg>
 )
 
-/** Chip metrik gaya `history_card.png`: label kecil di atas, angka bold. */
-function Chip({
-  label,
-  nilai,
-  minWidth,
-}: {
-  label: string
-  nilai: string
-  minWidth?: number
-}) {
+/** Chip metrik gaya `history_card.png`: label kecil di atas, angka
+ *  bold — lebar SAMA untuk ketiga chip (`LEBAR_CHIP`). */
+function Chip({ label, nilai }: { label: string; nilai: string }) {
   return (
     <span
       className="flex shrink-0 flex-col items-center rounded-xl border border-line px-2 py-1"
-      style={minWidth ? { minWidth: `${minWidth}ch` } : undefined}
+      style={{ minWidth: `${LEBAR_CHIP}px` }}
     >
-      <span className="text-[10px] font-medium text-ink-muted">{label}</span>
+      <span className="whitespace-nowrap text-[10px] font-medium text-ink-muted">
+        {label}
+      </span>
       <span className="text-base font-bold tabular-nums text-ink">{nilai}</span>
     </span>
   )
 }
 
-/** Lebar chip per kolom (ch) untuk daftar item. */
-export interface LebarChip {
-  vol: number
-  ex: number
-  set: number
-}
-
-/** Lebar chip TETAP per kolom (ch) — sudah ukuran maksimal dari
- *  awal, tidak bergantung angka data yang tampil (revisi poin 2):
- *  - vol 6ch → menampung hingga `99.999` (angka lebih panjang tetap
- *    aman — chip hanya melebar, tidak pernah memotong);
- *  - ex/set 2ch → hingga `99` (label umumnya sudah lebih lebar). */
-export const LEBAR_CHIP: LebarChip = { vol: 6, ex: 2, set: 2 }
+/** Lebar chip TETAP (px) — SAMA untuk Volume/Exercise/Set
+ *  (revisi user 25 Des 2026: "chip lebar sama besar" seperti
+ *  `history_card.png`). Nilai = label terpanjang "Volume (kg)"
+ *  (56,9 px + padding 16 + border 2 ≈ 75) + margin → 80; semua
+ *  chip jadi identik & stabil dari awal, tidak ikut data tampil.
+ *  Angka melebihi (mis. volume 9 digit) hanya membuat chip tsb
+ *  melebar (min-width), tidak pernah memotong. */
+export const LEBAR_CHIP = 80
 
 export interface HistoryItemProps {
   session: SessionSummary
@@ -97,7 +87,6 @@ export interface HistoryItemProps {
 export function HistoryItem({ session }: HistoryItemProps) {
   // Angka polos — satuan sudah ada di label chip "Volume (kg)".
   const volume = session.volume === null ? 'N/A' : formatNumberID(session.volume)
-  const w = LEBAR_CHIP
 
   return (
     <li className="min-w-0">
@@ -114,19 +103,15 @@ export function HistoryItem({ session }: HistoryItemProps) {
           </p>
         </div>
 
-        {/* Baris 2 (mobile): 3 chip metrik (lebar TETAP max dari
-            awal, kolom sejajar) + chevron di ujung kanan; desktop:
+        {/* Baris 2 (mobile): 3 chip metrik SAMA besar (lebar TETAP
+            `LEBAR_CHIP`) + chevron di ujung kanan; desktop:
             wrapper `contents` → chips & chevron jadi anak langsung
             baris (tengah & kanan, seperti `history_card.png`). */}
         <div className="flex w-full items-center justify-between gap-1.5 md:contents">
           <div className="flex shrink-0 items-center gap-1.5">
-            <Chip label="Volume (kg)" nilai={volume} minWidth={w.vol} />
-            <Chip
-              label="Exercise"
-              nilai={String(session.exerciseCount)}
-              minWidth={w.ex}
-            />
-            <Chip label="Set" nilai={String(session.setCount)} minWidth={w.set} />
+            <Chip label="Volume (kg)" nilai={volume} />
+            <Chip label="Exercise" nilai={String(session.exerciseCount)} />
+            <Chip label="Set" nilai={String(session.setCount)} />
           </div>
 
           {IKON_CHEVRON}
