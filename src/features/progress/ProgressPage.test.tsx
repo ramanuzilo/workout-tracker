@@ -416,6 +416,28 @@ describe('ProgressPage — filter rentang (revisi poin 4, 25 Des 2026)', () => {
     expect(screen.getByText('5 Des 2026')).toBeTruthy()
   })
 
+  it('tombol Reset pada panel mengembalikan semua tanggal (revisi 25 Des)', async () => {
+    progresPerId[BENCH.id] = stateProgres(TIGA)
+    const user = userEvent.setup()
+    renderProgress()
+    await pilihExercise(user, 'Bench Press')
+
+    // Pasang filter Des saja → 10 Nov hilang.
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+    fireEvent.change(within(panel).getByLabelText(/^Dari/), {
+      target: { value: '2026-12-01' },
+    })
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+    expect(screen.queryByText('10 Nov 2026')).toBeNull()
+
+    // Reset → filter dibuang, semua tanggal tampil lagi.
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.queryByRole('dialog', { name: 'Filter rentang tanggal' })).toBeNull()
+    expect(screen.getByText('10 Nov 2026')).toBeTruthy()
+  })
+
   it('rentang tanpa data → catatan + "Tampilkan semua tanggal" memulihkan', async () => {
     progresPerId[BENCH.id] = stateProgres(TIGA)
     const user = userEvent.setup()

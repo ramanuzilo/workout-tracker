@@ -7,7 +7,9 @@
 // - Ikon filter di UJUNG KANAN judul chart; pilihan rentang
 //   muncul FLOATING (popover) saat ikon diklik.
 // - Isi panel: tanggal Dari / Sampai (dua-duanya opsional) +
-//   tombol Terapkan — pola panel Kustom History (§6.7): Dari >
+//   tombol **Reset** (revisi 25 Des 2026 — hapus filter, disabled
+//   bila tak ada filter aktif) + tombol **Terapkan** — pola panel
+//   Kustom History (§6.7): Dari >
 //   Sampai → error inline, filter TIDAK diterapkan; keduanya
 //   kosong = tanpa batas (tampilkan semua).
 //
@@ -99,6 +101,21 @@ export function RentangFilter({ rentang, onChange }: RentangFilterProps) {
     tombolRef.current?.focus()
   }
 
+  /**
+   * Reset (revisi 25 Des 2026): hapus filter yang terpasang →
+   * tampilkan semua tanggal. Draft ikut dibersihkan (saat panel
+   * dibuka lagi, draft diisi ulang dari rentang berlaku = kosong).
+   * Disabled bila memang tidak ada filter aktif.
+   */
+  const reset = () => {
+    setDari('')
+    setSampai('')
+    setErr(null)
+    onChange({})
+    setTerbuka(false)
+    tombolRef.current?.focus()
+  }
+
   // Escape menutup + fokus kembali; klik di luar menutup tanpa
   // memindahkan fokus (pointer memang di elemen lain).
   useEffect(() => {
@@ -177,6 +194,17 @@ export function RentangFilter({ rentang, onChange }: RentangFilterProps) {
           )}
 
           <div className="mt-3 flex justify-end gap-2">
+            {/* Reset (revisi 25 Des 2026): hapus filter → semua
+                tanggal; disabled bila tidak ada filter aktif. */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!aktif}
+              onClick={reset}
+            >
+              Reset
+            </Button>
             <Button type="submit" variant="secondary" size="sm">
               Terapkan
             </Button>

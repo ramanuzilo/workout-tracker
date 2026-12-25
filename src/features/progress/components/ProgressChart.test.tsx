@@ -286,6 +286,41 @@ describe('ProgressChart — ikon filter + panel floating (revisi poin 4)', () =>
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('Reset menghapus filter yang terpasang; disabled bila filter kosong', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <ProgressChart points={WEIGHT} metrik="weight" rentang={{}} onRentang={onChange} />,
+    )
+
+    // Tanpa filter aktif → Reset disabled.
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const resetKosong = screen.getByRole('button', { name: 'Reset' }) as HTMLButtonElement
+    expect(resetKosong.disabled).toBe(true)
+    await user.keyboard('{Escape}')
+
+    // Filter aktif → draft terisi rentang berlaku, Reset aktif.
+    rerender(
+      <ProgressChart
+        points={WEIGHT}
+        metrik="weight"
+        rentang={{ from: '2026-12-01' }}
+        onRentang={onChange}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+    expect((within(panel).getByLabelText(/^Dari/) as HTMLInputElement).value).toBe(
+      '2026-12-01',
+    )
+    const reset = screen.getByRole('button', { name: 'Reset' }) as HTMLButtonElement
+    expect(reset.disabled).toBe(false)
+
+    await user.click(reset)
+    expect(onChange).toHaveBeenCalledWith({})
+    expect(screen.queryByRole('dialog', { name: 'Filter rentang tanggal' })).toBeNull()
+  })
+
   it('rentang tanpa data → catatan + aksi reset; ikon tetap ada; ringkasan disembunyikan', () => {
     const onRentang = vi.fn()
     const { container } = render(
