@@ -48,10 +48,14 @@ export const SATUAN: Record<Metrik, string> = {
   reps: 'reps',
 }
 
-/** Satuan tempel tick sumbu Y Recharts (`unit` → "70 kg"). */
-export const UNIT_TICK: Record<Metrik, string> = {
-  weight: ' kg',
-  reps: ' reps',
+/**
+ * Label sumbu Y Recharts (revisi poin 5) — satuan pindah dari
+ * tiap tick ke SATUAN di label sumbu, sehingga angka tick polos
+ * ("60", bukan "60 kg") — konsisten chart Volume Dashboard.
+ */
+export const LABEL_SUMBU: Record<Metrik, string> = {
+  weight: '(beban (kg))',
+  reps: '(reps)',
 }
 
 /** Nilai satu titik untuk metrik aktif — `null` = gap (§7.1). */

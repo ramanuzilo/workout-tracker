@@ -8,9 +8,9 @@
 // - `connectNulls={false}` → sesi tanpa external load jadi GAP,
 //   bukan 0 dan bukan garis lurus yang menyesatkan (§9.3).
 // - Sumbu X tanggal format pendek (subset label bila > 6 titik,
-//   §6.8), sumbu Y menyebut satuan (`kg`/`reps`) dengan format
-//   id-ID lewat `tickFormatter` — spasi satuan dijamin utuh dan
-//   angka memakai koma desimal (§7.6).
+//   §6.8); sumbu Y (revisi poin 5): angka tick POLOS format id-ID
+//   lewat `tickFormatter` + label sumbu satuan `LABEL_SUMBU`
+//   ("(beban (kg))" / "(reps)") — konsisten chart Volume Dashboard.
 // - Skala sumbu Y = rentang DATA ± padding yang disnap ke angka
 //   nice — wireframe §6.8 (50/60/70), bukan bawaan nol Recharts
 //   yang menjepit garis progres (keputusan T3-07; angka tetap
@@ -41,8 +41,8 @@ import {
 import { Button } from '@/components/ui/Button'
 import {
   JUDUL_METRIK,
+  LABEL_SUMBU,
   SATUAN,
-  UNIT_TICK,
   formatDenganSatuan,
   intervalLabelX,
   nilaiTitik,
@@ -91,7 +91,8 @@ function niceStep(x: number): number {
  *
  * Recharts membagi domain menjadi 5 tick (4 interval) tanpa
  * pembulatan, jadi kedua ujung disnap ke kelipatan langkah "nice"
- * — label selalu bulat ("60 kg", bukan "57,3 kg").
+ * — label selalu bulat ("60", bukan "57,3"; satuan ada di label
+ * sumbu, revisi poin 5).
  *
  * Semua-null tidak pernah sampai ke sini (sudah diganti catatan
  * §9.7); pengaman `length === 0` hanya untuk ketahanan tipe.
@@ -224,11 +225,19 @@ export function ProgressChart({
             />
             <YAxis
               domain={domainY(data.map((d) => d.value))}
-              tickFormatter={(v) => `${formatNumberID(v)}${UNIT_TICK[metrik]}`}
+              // Revisi poin 5: satuan pindah ke LABEL_SUMBU —
+              // angka tick polos (konsisten chart Volume Dashboard).
+              tickFormatter={(v) => formatNumberID(v)}
               tick={TICK_STYLE}
               tickLine={false}
               axisLine={false}
-              width={48}
+              width={56}
+              label={{
+                value: LABEL_SUMBU[metrik],
+                angle: -90,
+                position: 'insideLeft',
+                style: { fontSize: 11, fill: 'var(--color-text-muted)' },
+              }}
             />
             <Tooltip
               content={<IsiTooltip metrik={metrik} />}

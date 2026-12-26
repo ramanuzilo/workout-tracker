@@ -104,25 +104,30 @@ describe('ProgressChart — sumbu & satuan (§6.8, §9.3)', () => {
     expect(label.join(' ')).not.toContain('2026')
   })
 
-  it('sumbu Y menyebut satuan metrik (kg / reps)', () => {
+  it('sumbu Y: label satuan "(beban (kg))"/"(reps)" + angka tick polos (revisi poin 5)', () => {
     const { container: w } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
+    // Revisi poin 5: satuan pindah ke LABEL_SUMBU, bukan ke tiap tick.
+    const labelW = w.querySelector('text.recharts-label')
+    expect(labelW?.textContent).toBe('(beban (kg))')
     const tickW = Array.from(
       w.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
     ).map((el) => el.textContent ?? '')
-    expect(tickW.some((t) => t.endsWith(' kg'))).toBe(true)
-    expect(tickW.some((t) => t.endsWith(' reps'))).toBe(false)
+    expect(tickW.length).toBeGreaterThan(0)
+    // Angka polos — tanpa "kg" maupun "reps".
+    expect(tickW.every((t) => /^[\d.,]+$/.test(t))).toBe(true)
     // Skala rentang data (§6.8 wireframe 50/60/70) — bukan nol:
     // data 50–62,5 kg tidak perlu sumbu 0–100 yang menjejalkan garis.
-    expect(tickW).not.toContain('0 kg')
-    // Semua label bulat + bersatuan (nice step, bukan 57,3 kg).
-    expect(tickW.every((t) => /^\d+ kg$/.test(t))).toBe(true)
+    expect(tickW).not.toContain('0')
+    // Semua label bulat (nice step, bukan 57,3).
+    expect(tickW.every((t) => !t.includes(','))).toBe(true)
 
     const { container: r } = render(<ProgressChart points={WEIGHT} metrik="reps" />)
+    expect(r.querySelector('text.recharts-label')?.textContent).toBe('(reps)')
     const tickR = Array.from(
       r.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
     ).map((el) => el.textContent ?? '')
-    expect(tickR.some((t) => t.endsWith(' reps'))).toBe(true)
-    expect(tickR.some((t) => t.endsWith(' kg'))).toBe(false)
+    expect(tickR.every((t) => /^[\d.,]+$/.test(t))).toBe(true)
+    expect(tickR.some((t) => t.includes('kg'))).toBe(false)
   })
 
   it('judul kartu menyebut metrik + agregasi; satuan di kanan atas (§9.3)', () => {
