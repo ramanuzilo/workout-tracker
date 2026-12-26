@@ -28,6 +28,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { errRentangTanggal } from '@/lib/date'
 
 /** Rentang tanggal ISO; kedua sisi opsional (kosong = tanpa batas). */
 export interface Rentang {
@@ -88,11 +89,16 @@ export function RentangFilter({ rentang, onChange }: RentangFilterProps) {
     setTerbuka(true)
   }
 
-  /** Terapkan + tutup + fokus kembali ke ikon (§6.8 pola selector). */
+  /**
+   * Terapkan + tutup + fokus kembali ke ikon (§6.8 pola selector).
+   * Validasi `errRentangTanggal` jadi jaring pengaman terakhir —
+   * error sudah tampil langsung saat tanggal diubah (pencegahan).
+   */
   const terapkan = (e: FormEvent) => {
     e.preventDefault()
-    if (dari && sampai && dari > sampai) {
-      setErr('Tanggal Dari tidak boleh setelah Tanggal Sampai.')
+    const errBaru = errRentangTanggal(dari, sampai)
+    if (errBaru) {
+      setErr(errBaru)
       return
     }
     setErr(null)
@@ -159,6 +165,9 @@ export function RentangFilter({ rentang, onChange }: RentangFilterProps) {
       {terbuka && (
         <form
           onSubmit={terapkan}
+          // Pesan validasi memakai inline error kami — jangan
+          // ditimpa bubble native browser (pencegahan 25 Des 2026).
+          noValidate
           role="dialog"
           aria-label="Filter rentang tanggal"
           className="absolute right-0 top-full z-20 mt-2 w-60 rounded-card border border-line bg-surface p-3 shadow-raised"
@@ -169,20 +178,27 @@ export function RentangFilter({ rentang, onChange }: RentangFilterProps) {
               type="date"
               label="Dari"
               optional
+              // Pencegahan (25 Des 2026): Dari dibatasi Sampai yang
+              // sudah dipilih — picker tidak menawarkan tanggal
+              // setelah Sampai; validasi live tetap menjaga ketika
+              // diketik manual.
+              max={sampai || undefined}
               value={dari}
               onChange={(e) => {
                 setDari(e.target.value)
-                setErr(null)
+                setErr(errRentangTanggal(e.target.value, sampai))
               }}
             />
             <Input
               type="date"
               label="Sampai"
               optional
+              // Pencegahan: Sampai tidak boleh sebelum Dari.
+              min={dari || undefined}
               value={sampai}
               onChange={(e) => {
                 setSampai(e.target.value)
-                setErr(null)
+                setErr(errRentangTanggal(dari, e.target.value))
               }}
             />
           </div>

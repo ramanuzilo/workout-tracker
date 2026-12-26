@@ -112,6 +112,23 @@ export function rentangHariTerakhir(
   return { from: `${y}-${m}-${day}`, to: today }
 }
 
+/**
+ * Validasi pasangan filter rentang kustom **Dari/Sampai** —
+ * pencegahan revisi 25 Des 2026: "tanggal Sampai tidak boleh
+ * sebelum tanggal Dari". Berlaku untuk SEMUA filter kustom
+ * (panel Kustom History §6.7 & ikon filter Progress §6.8).
+ *
+ * Perbandingan string ISO langsung — aman kronologis (§7.4).
+ * Kosong = tanpa batas → sah.
+ *
+ * @returns pesan error bila Dari > Sampai, `null` bila valid.
+ */
+export function errRentangTanggal(dari: string, sampai: string): string | null {
+  return dari && sampai && dari > sampai
+    ? 'Tanggal Dari tidak boleh setelah Tanggal Sampai.'
+    : null
+}
+
 /** Nama default sesi mengikuti tanggal (§7.4). */
 export function defaultSessionName(iso: string): string {
   return `Workout ${formatDateID(iso)}`

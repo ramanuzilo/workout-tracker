@@ -269,6 +269,48 @@ describe('ProgressChart — ikon filter + panel floating (revisi poin 4)', () =>
     expect(screen.queryByRole('dialog', { name: 'Filter rentang tanggal' })).toBeNull()
   })
 
+  it('pencegahan: Sampai < Dari → error live SEBELUM Terapkan + atribut min/max silang', async () => {
+    const user = userEvent.setup()
+    const onRentang = vi.fn()
+    render(<ProgressChart points={WEIGHT} metrik="weight" onRentang={onRentang} />)
+
+    await user.click(screen.getByRole('button', { name: 'Filter rentang tanggal' }))
+    const panel = screen.getByRole('dialog', { name: 'Filter rentang tanggal' })
+    const dari = within(panel).getByLabelText(/^Dari/) as HTMLInputElement
+    const sampai = within(panel).getByLabelText(/^Sampai/) as HTMLInputElement
+
+    // Belum ada rentang → tidak ada pembatasan silang.
+    expect(dari.max).toBe('')
+    expect(sampai.min).toBe('')
+
+    // Dari diisi dulu → Sampai dibatasi Dari (min silang).
+    fireEvent.change(dari, { target: { value: '2026-12-10' } })
+    expect(sampai.min).toBe('2026-12-10')
+    expect(dari.max).toBe('')
+
+    // Sampai diisi sebelum Dari → error muncul langsung saat diubah,
+    // SEBELUM tombol Terapkan disentuh.
+    fireEvent.change(sampai, { target: { value: '2026-12-01' } })
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tanggal Dari tidak boleh setelah Tanggal Sampai.',
+    )
+    expect(onRentang).not.toHaveBeenCalled()
+
+    // Klik Terapkan pun tetap tidak menerapkan (jaring pengaman).
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+    expect(onRentang).not.toHaveBeenCalled()
+
+    // Dari juga dibatasi Sampai (max silang) — dua arah.
+    expect(dari.max).toBe('2026-12-01')
+    expect(sampai.min).toBe('2026-12-10')
+
+    // Perbaiki → error hilang saat diubah, Terapkan sukses.
+    fireEvent.change(sampai, { target: { value: '2026-12-20' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(within(panel).getByRole('button', { name: 'Terapkan' }))
+    expect(onRentang).toHaveBeenCalledWith({ from: '2026-12-10', to: '2026-12-20' })
+  })
+
   it('Escape menutup + fokus kembali ke ikon; klik di luar menutup', async () => {
     const user = userEvent.setup()
     render(<ProgressChart points={WEIGHT} metrik="weight" onRentang={vi.fn()} />)

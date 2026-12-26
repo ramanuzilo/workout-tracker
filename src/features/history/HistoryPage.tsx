@@ -64,7 +64,7 @@ import { Input } from '@/components/ui/Input'
 import { Skeleton, SkeletonList, useSkeletonVisible } from '@/components/ui/Skeleton'
 import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useHistory, useSessionCount } from '@/hooks/useHistory'
-import { formatMonthID, rentangHariTerakhir } from '@/lib/date'
+import { errRentangTanggal, formatMonthID, rentangHariTerakhir } from '@/lib/date'
 import type { ListSessionsResult } from '@/features/history/api'
 import type { SessionSummary } from '@/types/domain'
 import { HistoryItem } from './components/HistoryItem'
@@ -214,11 +214,17 @@ export function HistoryPage() {
     setOffset(0)
   }
 
-  /** Terapkan panel Kustom; Dari > Sampai → error inline, jangan terapkan (§6.7). */
+  /**
+   * Terapkan panel Kustom; Dari > Sampai → error inline, jangan
+   * terapkan (§6.7). Validasi `errRentangTanggal` = jaring
+   * pengaman terakhir — error sudah tampil langsung saat tanggal
+   * diubah (pencegahan 25 Des 2026, sama dengan filter Progress).
+   */
   const terapkanKustom = (e: FormEvent) => {
     e.preventDefault()
-    if (dari && sampai && dari > sampai) {
-      setErrKustom('Tanggal Dari tidak boleh setelah Tanggal Sampai.')
+    const errBaru = errRentangTanggal(dari, sampai)
+    if (errBaru) {
+      setErrKustom(errBaru)
       return
     }
     setErrKustom(null)
@@ -278,26 +284,34 @@ export function HistoryPage() {
         {preset === 'custom' && (
           <form
             onSubmit={terapkanKustom}
+            // Inline error kami yang jadi gerbang validasi — jangan
+            // ditimpa bubble native (pencegahan 25 Des 2026).
+            noValidate
             className="mt-3 grid gap-3 rounded-card border border-line bg-surface p-3 sm:grid-cols-2"
           >
             <Input
               type="date"
               label="Dari"
               optional
+              // Pencegahan (25 Des 2026): Dari dibatasi Sampai yang
+              // sudah dipilih — berlaku sama dengan filter Progress.
+              max={sampai || undefined}
               value={dari}
               onChange={(e) => {
                 setDari(e.target.value)
-                setErrKustom(null)
+                setErrKustom(errRentangTanggal(e.target.value, sampai))
               }}
             />
             <Input
               type="date"
               label="Sampai"
               optional
+              // Pencegahan: Sampai tidak boleh sebelum Dari.
+              min={dari || undefined}
               value={sampai}
               onChange={(e) => {
                 setSampai(e.target.value)
-                setErrKustom(null)
+                setErrKustom(errRentangTanggal(dari, e.target.value))
               }}
             />
             {errKustom && (

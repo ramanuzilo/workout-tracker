@@ -612,6 +612,59 @@ describe('HistoryPage — filter tanggal (T3-03)', () => {
     })
   })
 
+  it('pencegahan Kustom: Sampai < Dari → error live SEBELUM Terapkan + query tidak jalan', async () => {
+    const user = userEvent.setup()
+
+    renderHalaman()
+    await user.click(screen.getByRole('button', { name: 'Kustom' }))
+    const dari = screen.getByLabelText(/^Dari/) as HTMLInputElement
+    const sampai = screen.getByLabelText(/^Sampai/) as HTMLInputElement
+
+    // Belum ada rentang → tidak ada pembatasan silang.
+    expect(dari.max).toBe('')
+    expect(sampai.min).toBe('')
+
+    // Dari diisi dulu → Sampai dibatasi Dari (min silang).
+    fireEvent.change(dari, { target: { value: '2026-12-10' } })
+    expect(sampai.min).toBe('2026-12-10')
+
+    // Sampai sebelum Dari → error muncul langsung saat diubah,
+    // SEBELUM tombol Terapkan disentuh; query tetap default 30 hari.
+    fireEvent.change(sampai, { target: { value: '2026-12-01' } })
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tanggal Dari tidak boleh setelah Tanggal Sampai.',
+    )
+    const r30 = rentangHariTerakhir(30)
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 0,
+    })
+
+    // Terapkan pun tetap tidak menerapkan (jaring pengaman) —
+    // atribut max Dari juga terisi dari Sampai (silang dua arah).
+    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
+    expect(dari.max).toBe('2026-12-01')
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: r30.from,
+      to: r30.to,
+      limit: 30,
+      offset: 0,
+    })
+
+    // Perbaiki → error hilang saat diubah, Terapkan sukses.
+    fireEvent.change(sampai, { target: { value: '2026-12-20' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
+    expect(h.useHistory).toHaveBeenLastCalledWith({
+      from: '2026-12-10',
+      to: '2026-12-20',
+      limit: 30,
+      offset: 0,
+    })
+  })
+
   it('loading awal → gate 300 ms: chip nyata dulu, lalu skeleton filter (§11.3, T3-08)', () => {
     vi.useFakeTimers()
     h.useHistory.mockReturnValue(state({ loading: true }))
