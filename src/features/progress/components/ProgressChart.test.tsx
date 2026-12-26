@@ -142,15 +142,17 @@ describe('ProgressChart — sumbu & satuan (§6.8, §9.3)', () => {
     expect(tickR.some((t) => t.includes('kg'))).toBe(false)
   })
 
-  it('judul kartu menyebut metrik + agregasi; satuan di kanan atas (§9.3)', () => {
+  it('judul kartu menyebut metrik + agregasi; satuan TIDAK di judul (pindah ke sumbu Y)', () => {
     const { unmount } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
     expect(screen.getByRole('region', { name: 'Beban tertinggi per sesi' })).toBeTruthy()
-    expect(screen.getByText('kg')).toBeTruthy()
+    // Keputusan user 26 Des 2026: satuan di kanan atas dihapus —
+    // satuan hidup di label sumbu Y ("Beban (kg)") + ringkasan.
+    expect(screen.queryByText('kg')).toBeNull()
     unmount()
 
     render(<ProgressChart points={WEIGHT} metrik="reps" />)
     expect(screen.getByRole('region', { name: 'Total reps per sesi' })).toBeTruthy()
-    expect(screen.getByText('reps')).toBeTruthy()
+    expect(screen.queryByText('reps')).toBeNull()
   })
 })
 

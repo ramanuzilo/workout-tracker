@@ -43,7 +43,6 @@ import { Button } from '@/components/ui/Button'
 import {
   JUDUL_METRIK,
   LABEL_SUMBU,
-  SATUAN,
   formatDenganSatuan,
   intervalLabelX,
   nilaiTitik,
@@ -176,14 +175,13 @@ export function ProgressChart({
       aria-label={JUDUL_METRIK[metrik]}
       className="rounded-card border border-line bg-surface p-4"
     >
-      {/* Judul + satuan + IKON FILTER di ujung kanan (revisi poin 4:
-          klik → panel floating Dari/Sampai). */}
+      {/* Judul + IKON FILTER di ujung kanan (revisi poin 4: klik →
+          panel floating Dari/Sampai). Satuan tidak lagi tampil di
+          sini — pindah ke label sumbu Y (keputusan user 26 Des
+          2026: "kg" di kanan atas dihapus). */}
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink">{JUDUL_METRIK[metrik]}</h2>
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm text-ink-muted">{SATUAN[metrik]}</span>
-          <RentangFilter rentang={rentang} onChange={onRentang ?? (() => {})} />
-        </div>
+        <RentangFilter rentang={rentang} onChange={onRentang ?? (() => {})} />
       </div>
 
       {kosongRentang ? (
