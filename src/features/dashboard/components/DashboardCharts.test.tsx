@@ -266,7 +266,7 @@ describe('Line Volume per hari — token, gap, penanda (§7.1, §9.7)', () => {
     expect(container.querySelectorAll('path.recharts-line-curve')).toHaveLength(2)
   })
 
-  it('label sumbu Y "Volume (kg)" — angka tick polos tanpa kg', () => {
+  it('label sumbu Y "Volume (kg)" — angka tick polos tanpa kg + pas di tengah', () => {
     const { container } = render(<DashboardCharts items={CAMPURAN} rentang={RENTANG} />)
 
     // Recharts v3 memberi kelas `recharts-label` pada label sumbu.
@@ -274,14 +274,24 @@ describe('Line Volume per hari — token, gap, penanda (§7.1, §9.7)', () => {
       'section[aria-label="Volume per hari"] text.recharts-label',
     )
     expect(label?.textContent).toBe('Volume (kg)')
+    // Seragam dengan label sumbu Y Progress (keputusan user): teks
+    // PAS DI TENGAH sumbu — anchor middle, bukan memanjang ke atas.
+    expect(label?.getAttribute('text-anchor')).toBe('middle')
 
-    const tick = Array.from(
+    const ticks = Array.from(
       container.querySelectorAll(
         'section[aria-label="Volume per hari"] .recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value',
       ),
-    ).map((el) => el.textContent ?? '')
+    )
+    const tick = ticks.map((el) => el.textContent ?? '')
     expect(tick.length).toBeGreaterThan(0)
     expect(tick.every((t) => !t.includes('kg'))).toBe(true)
+    // y label = rata-rata tick teratas & terbawah = tengah sumbu.
+    const ys = ticks.map((el) => Number(el.getAttribute('y')))
+    expect(Number(label?.getAttribute('y'))).toBeCloseTo(
+      (Math.min(...ys) + Math.max(...ys)) / 2,
+      1,
+    )
   })
 
   it('legenda seri: Weight training + Calisthenics + Tanpa beban (campuran)', () => {

@@ -384,6 +384,10 @@ export function DashboardCharts({ items, rentang }: DashboardChartsProps) {
                   value: 'Volume (kg)',
                   angle: -90,
                   position: 'insideLeft',
+                  // Keputusan user 26 Des 2026 — seragam dengan label
+                  // sumbu Y Progress: teks PAS DI TENGAH sumbu (tanpa
+                  // ini anchor "start" membuat teks memanjang ke atas).
+                  textAnchor: 'middle',
                   style: { fontSize: 11, fill: 'var(--color-text-muted)' },
                 }}
               />
