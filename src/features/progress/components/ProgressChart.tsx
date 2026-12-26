@@ -9,8 +9,9 @@
 //   bukan 0 dan bukan garis lurus yang menyesatkan (§9.3).
 // - Sumbu X tanggal format pendek (subset label bila > 6 titik,
 //   §6.8); sumbu Y (revisi poin 5): angka tick POLOS format id-ID
-//   lewat `tickFormatter` + label sumbu satuan `LABEL_SUMBU`
-//   ("(beban (kg))" / "(reps)") — konsisten chart Volume Dashboard.
+//   lewat `tickFormatter` + label satuan `LABEL_SUMBU` ("Beban (kg)"
+//   / "Reps") dengan `textAnchor: 'middle'` — teks PAS DI TENGAH
+//   sumbu (keputusan user 26 Des 2026).
 // - Skala sumbu Y = rentang DATA ± padding yang disnap ke angka
 //   nice — wireframe §6.8 (50/60/70), bukan bawaan nol Recharts
 //   yang menjepit garis progres (keputusan T3-07; angka tetap
@@ -236,6 +237,10 @@ export function ProgressChart({
                 value: LABEL_SUMBU[metrik],
                 angle: -90,
                 position: 'insideLeft',
+                // Keputusan user 26 Des 2026: teks PAS DI TENGAH
+                // sumbu — tanpa ini anchor "start" membuat teks
+                // memanjang ke atas dari titik tengah.
+                textAnchor: 'middle',
                 style: { fontSize: 11, fill: 'var(--color-text-muted)' },
               }}
             />

@@ -54,8 +54,8 @@ export const SATUAN: Record<Metrik, string> = {
  * ("60", bukan "60 kg") — konsisten chart Volume Dashboard.
  */
 export const LABEL_SUMBU: Record<Metrik, string> = {
-  weight: '(beban (kg))',
-  reps: '(reps)',
+  weight: 'Beban (kg)',
+  reps: 'Reps',
 }
 
 /** Nilai satu titik untuk metrik aktif — `null` = gap (§7.1). */

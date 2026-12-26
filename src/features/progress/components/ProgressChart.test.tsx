@@ -104,15 +104,26 @@ describe('ProgressChart — sumbu & satuan (§6.8, §9.3)', () => {
     expect(label.join(' ')).not.toContain('2026')
   })
 
-  it('sumbu Y: label satuan "(beban (kg))"/"(reps)" + angka tick polos (revisi poin 5)', () => {
+  it('sumbu Y: label "Beban (kg)"/"Reps" di TENGAH sumbu + tick polos (revisi poin 5)', () => {
     const { container: w } = render(<ProgressChart points={WEIGHT} metrik="weight" />)
     // Revisi poin 5: satuan pindah ke LABEL_SUMBU, bukan ke tiap tick.
     const labelW = w.querySelector('text.recharts-label')
-    expect(labelW?.textContent).toBe('(beban (kg))')
+    expect(labelW?.textContent).toBe('Beban (kg)')
+    // Keputusan user 26 Des 2026: teks pas di tengah sumbu —
+    // anchor "middle" pada titik tengah (bukan memanjang ke atas).
+    expect(labelW?.getAttribute('text-anchor')).toBe('middle')
+    const ysTick = Array.from(
+      w.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
+    ).map((el) => Number(el.getAttribute('y')))
+    expect(ysTick.length).toBeGreaterThan(0)
+    // y label = rata-rata tick teratas & terbawah = tengah sumbu.
+    expect(Number(labelW?.getAttribute('y'))).toBeCloseTo(
+      (Math.min(...ysTick) + Math.max(...ysTick)) / 2,
+      1,
+    )
     const tickW = Array.from(
       w.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
     ).map((el) => el.textContent ?? '')
-    expect(tickW.length).toBeGreaterThan(0)
     // Angka polos — tanpa "kg" maupun "reps".
     expect(tickW.every((t) => /^[\d.,]+$/.test(t))).toBe(true)
     // Skala rentang data (§6.8 wireframe 50/60/70) — bukan nol:
@@ -122,7 +133,8 @@ describe('ProgressChart — sumbu & satuan (§6.8, §9.3)', () => {
     expect(tickW.every((t) => !t.includes(','))).toBe(true)
 
     const { container: r } = render(<ProgressChart points={WEIGHT} metrik="reps" />)
-    expect(r.querySelector('text.recharts-label')?.textContent).toBe('(reps)')
+    expect(r.querySelector('text.recharts-label')?.textContent).toBe('Reps')
+    expect(r.querySelector('text.recharts-label')?.getAttribute('text-anchor')).toBe('middle')
     const tickR = Array.from(
       r.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value'),
     ).map((el) => el.textContent ?? '')
