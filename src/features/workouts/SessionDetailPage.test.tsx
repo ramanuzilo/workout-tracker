@@ -298,16 +298,19 @@ describe('SessionDetailPage — aksi (§6.6)', () => {
     expect(tombol[0].className).toContain('bg-danger')
   })
 
-  it('Edit & Hapus workout seragam size lg — satu ukuran (revisi T4-12 #2)', async () => {
+  it('Edit & Hapus workout seragam size md, teks text-sm (revisi T4-12 #2)', async () => {
     buka()
     await screen.findByRole('heading', { name: 'Push Day' })
-    // lg = `min-h-12` (48 px mobile) — ketiga tombol edit/hapus sama.
+    // md = `text-sm` (14 px) — ketiga tombol edit/hapus sama ukuran
+    // DAN sama ukuran teks (bukan text-base seperti lg).
     const editMobile = screen.getByRole('button', { name: 'Edit Workout' })
     const editHeader = screen.getByRole('button', { name: /^Edit$/ })
     const hapus = screen.getAllByRole('button', { name: 'Hapus workout' })[0]
-    expect(editMobile.className).toContain('min-h-12')
-    expect(editHeader.className).toContain('min-h-12')
-    expect(hapus.className).toContain('min-h-12')
+    for (const tombol of [editMobile, editHeader, hapus]) {
+      expect(tombol.className).toContain('text-sm')
+      expect(tombol.className).not.toContain('text-base')
+      expect(tombol.className).toContain('min-h-touch')
+    }
   })
 })
 

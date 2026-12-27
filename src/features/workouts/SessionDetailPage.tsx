@@ -258,11 +258,10 @@ export function SessionDetailPage() {
           </p>
         </div>
         <div className="hidden md:block">
-          {/* Revisi T4-12 #2: ukuran disamakan dengan Hapus workout
-              (lg) — edit & hapus satu ukuran di seluruh breakpoint. */}
-          <Button size="lg" onClick={keEdit}>
-            Edit
-          </Button>
+          {/* Revisi T4-12 #2: ukuran disamakan dengan tombol edit/
+              hapus lain — ketiganya `md` (text-sm; revisi lanjutan:
+              teks sedikit lebih kecil dari text-base lg). */}
+          <Button onClick={keEdit}>Edit</Button>
         </div>
       </header>
 
@@ -419,7 +418,7 @@ export function SessionDetailPage() {
           Hapus workout; desktop — Edit di header, Hapus tetap
           terpisah di bawah. */}
       <div className="mt-6 space-y-3">
-        <Button size="lg" className="w-full md:hidden" onClick={keEdit}>
+        <Button size="md" className="w-full md:hidden" onClick={keEdit}>
           Edit Workout
         </Button>
         <div className="flex items-center gap-3 text-xs text-ink-muted md:hidden">
@@ -429,9 +428,10 @@ export function SessionDetailPage() {
         </div>
         {/* **Hapus workout** (T2-19): danger terpisah di bawah
             (§6.6 wireframe) → **O03** di bawah. Revisi T4-12 #2:
-            `size="lg"` — tinggi/font seragam dengan Edit Workout. */}
+            `size="md"` (text-sm) — seragam dengan kedua tombol Edit;
+            teks sedikit lebih kecil dari `lg` (keputusan user). */}
         <div className="flex justify-center">
-          <Button variant="danger" size="lg" className="w-full md:w-auto" onClick={bukaDialogHapus}>
+          <Button variant="danger" size="md" className="w-full md:w-auto" onClick={bukaDialogHapus}>
             Hapus workout
           </Button>
         </div>
