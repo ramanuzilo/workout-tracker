@@ -73,9 +73,13 @@ export function TopNav() {
                 aria-current={aktif ? 'page' : undefined}
                 className={[
                   'flex items-center whitespace-nowrap border-b-2 px-2.5 text-sm transition-colors',
-                  // Revisi T4-12 (user): fokus keyboard → item membulat
-                  // (ring mengikuti radius) — sebelumnya sudut siku.
-                  'focus-visible:outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-inset',
+                  // Revisi T4-12 (user): fokus keyboard → item membulat,
+                  // ukuran ring DISAMAKAN dgn tombol CTA "Mulai Workout"
+                  // (Button: rounded-control + ring-2 + ring-offset-2,
+                  // warna ring DEFAULT --color-focus) — bukan ring inset
+                  // sudut siku seperti sebelumnya.
+                  'focus-visible:outline-none focus-visible:rounded-control',
+                  'focus-visible:ring-2 focus-visible:ring-offset-2',
                   aktif
                     ? 'border-primary font-semibold text-primary'
                     : 'border-transparent font-medium text-ink-muted hover:text-ink',

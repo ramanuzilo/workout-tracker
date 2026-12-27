@@ -84,11 +84,16 @@ describe('TopNav — active state §3.2/§7.4', () => {
 })
 
 describe('TopNav — fokus keyboard membulat (revisi T4-12)', () => {
-  it('item nav punya focus-visible:rounded (ring mengikuti radius, bukan siku)', () => {
+  it('ring fokus item nav = ukuran ring CTA "Mulai Workout" (rounded-control + ring-2 + offset-2)', () => {
     renderNav('/')
     const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
     for (const link of within(nav).getAllByRole('link')) {
-      expect(link.className).toContain('focus-visible:rounded')
+      // Sama dgn Button (BASE_CLASSES): radius 10 px + ring 2 px
+      // + offset 2 px — bukan ring inset siku.
+      expect(link.className).toContain('focus-visible:rounded-control')
+      expect(link.className).toContain('focus-visible:ring-2')
+      expect(link.className).toContain('focus-visible:ring-offset-2')
+      expect(link.className).not.toContain('ring-inset')
     }
   })
 })
