@@ -767,6 +767,17 @@ export function WorkoutEditorPage() {
           </p>
         )}
 
+        {/* Revisi T4-12 #4: empty state saat0 exercise — jelaskan
+            hubungan workout/exercise tepat di titik aksi (keputusan
+            user: opsi D). Disembunyikan bila error submit "0 exercise"
+            sudah tampil (maks. satu pesan per kondisi). */}
+        {draft.exercises.length === 0 && !errorsDraft?.exercises && (
+          <p className="mb-2 text-sm text-ink-muted">
+            Belum ada exercise — satu workout bisa memuat beberapa gerakan (mis. Bench Press, Push
+            Up).
+          </p>
+        )}
+
         {/* Pemicu picker (§6.3 wireframe: dashed, full width). */}
         <button
           ref={tambahExerciseRef}

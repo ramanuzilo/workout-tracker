@@ -338,6 +338,34 @@ describe('WorkoutEditorPage — tambah exercise dari picker (§6.4)', () => {
   })
 })
 
+describe('WorkoutEditorPage — klarifikasi workout vs exercise (revisi T4-12 #4)', () => {
+  it('0 exercise → empty state di atas pemicu picker; hilang setelah exercise dipilih', async () => {
+    const user = userEvent.setup()
+    buka('/workout/new')
+
+    // Empty state tampil saat daftar masih kosong.
+    const kosong = screen.getByText(/Belum ada exercise — satu workout bisa memuat beberapa gerakan/)
+    expect(kosong).toBeTruthy()
+
+    // Pilih satu exercise → empty state hilang (sudah terisi).
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByText(/Belum ada exercise/)).toBeNull()
+  })
+
+  it('empty state tersembunyi saat error "0 exercise" submit tampil (maks. satu pesan)', async () => {
+    const user = userEvent.setup()
+    buka('/workout/new')
+
+    // Submit tanpa exercise → error §7.3 muncul, empty state tidak dobel.
+    // Header (desktop) + sticky bar (mobile) → bisa ada DUA tombol.
+    await user.click(screen.getAllByRole('button', { name: /Simpan/ })[0])
+    expect(await screen.findByText('Tambahkan minimal satu exercise.')).toBeTruthy()
+    expect(screen.queryByText(/Belum ada exercise/)).toBeNull()
+  })
+})
+
 describe('WorkoutEditorPage — aksi set (T2-13, §6.3 "Set row")', () => {
   /** Tambah "Bench Press" (weighted) lewat picker. */
   const tambahBench = async (user: ReturnType<typeof userEvent.setup>) => {

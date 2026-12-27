@@ -147,6 +147,9 @@ export function SessionForm({
         <Input
           ref={namaRef}
           label="Nama workout"
+          // Revisi T4-12 #4: klarifikasi istilah — peserta test
+          // mengira 1 workout = 1 exercise sehingga membuat 3 workout.
+          helper="Satu workout = satu sesi latihan (mis. Push Day) yang bisa memuat banyak exercise."
           value={name}
           onChange={(event) => ketikNama(event.target.value)}
           onBlur={blurNama}
