@@ -84,16 +84,24 @@ describe('TopNav — active state §3.2/§7.4', () => {
 })
 
 describe('TopNav — fokus keyboard membulat (revisi T4-12)', () => {
-  it('ring fokus item nav = ukuran ring CTA "Mulai Workout" (rounded-control + ring-2 + offset-2)', () => {
+  it('ring fokus item nav = ukuran ring logo/CTA: 44 px pada span label (bukan 64 px tinggi header)', () => {
     renderNav('/')
     const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
     for (const link of within(nav).getAllByRole('link')) {
-      // Sama dgn Button (BASE_CLASSES): radius 10 px + ring 2 px
-      // + offset 2 px — bukan ring inset siku.
-      expect(link.className).toContain('focus-visible:rounded-control')
-      expect(link.className).toContain('focus-visible:ring-2')
-      expect(link.className).toContain('focus-visible:ring-offset-2')
-      expect(link.className).not.toContain('ring-inset')
+      // Ring pada span INNER (bukan link penuh) — persis gaya
+      // Button: rounded-control + ring-2 + ring-offset-2, warna
+      // DEFAULT --color-focus. Tinggi span = min-h-touch (44 px),
+      // sama dgn ring logo EVOLTRA — bukan 64 px tinggi header.
+      expect(link.className).not.toContain('focus-visible:ring-2')
+      expect(link.className).toContain('focus-visible:outline-none')
+      const span = link.querySelector('span')
+      expect(span).toBeTruthy()
+      expect(span?.className).toContain('group-focus-visible:ring-2')
+      expect(span?.className).toContain('group-focus-visible:ring-offset-2')
+      expect(span?.className).toContain('rounded-control')
+      expect(span?.className).toContain('min-h-touch')
+      expect(span?.className).not.toContain('ring-inset')
+      expect(span?.textContent).toBe(link.textContent)
     }
   })
 })
