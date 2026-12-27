@@ -83,9 +83,19 @@ const SESI: WorkoutSession = {
   ],
 }
 
-const buka = (path = '/workout/sesi-1') =>
+/** Target `scrollIntoView` terakhir (revisi T4-12 #5) — jsdom tidak
+ *  mengimplementasikan metode ini, jadi dipasang sekali di sini. */
+let elemenScrollTerakhir: Element | null = null
+function catatScroll(elemen: Element) {
+  elemenScrollTerakhir = elemen
+}
+Element.prototype.scrollIntoView = function (this: Element) {
+  catatScroll(this)
+}
+
+const buka = (path = '/workout/sesi-1', state: unknown = null) =>
   render(
-    <MemoryRouter initialEntries={['/history', path]}>
+    <MemoryRouter initialEntries={['/history', { pathname: path, state }]}>
       <ToastProvider>
         <Routes>
           <Route path="/history" element={<p>Halaman history</p>} />
@@ -399,5 +409,68 @@ describe('SessionDetailPage — hapus workout (O03, T2-19)', () => {
     expect(h.hapus).toHaveBeenCalledTimes(2)
     expect(h.hapus).toHaveBeenNthCalledWith(1, 'sesi-1')
     expect(h.hapus).toHaveBeenNthCalledWith(2, 'sesi-1')
+  })
+})
+
+describe('SessionDetailPage — hasil simpan edit (revisi T4-12 #5)', () => {
+  beforeEach(() => {
+    elemenScrollTerakhir = null
+  })
+
+  it('state exerciseBaru → scroll ke card index tsb (tanpa highlight)', async () => {
+    buka('/workout/sesi-1', { hasilSimpanEdit: { jenis: 'exerciseBaru', index: 1 } })
+    await screen.findByRole('heading', { name: 'Push Day' })
+
+    // Efek konsumsi state jalan setelah render siap — tunggu via
+    // waitFor agar tidak bergantung pada urutan flush (race).
+    await waitFor(() => {
+      expect(elemenScrollTerakhir?.getAttribute('data-card-exercise')).toBe('1')
+    })
+    // Opsi C: exercise baru → scroll SAJA, tanpa highlight cell.
+    const kartu0 = screen.getAllByRole('listitem')[0]
+    for (const sel of within(kartu0).getAllByText('10')) {
+      expect(sel.className).not.toContain('bg-primary-soft')
+    }
+  })
+
+  it('state nilaiBerubah → scroll ke card + highlight cell Reps/Beban set berubah', async () => {
+    buka('/workout/sesi-1', {
+      hasilSimpanEdit: { jenis: 'nilaiBerubah', index: 0, sets: [0] },
+    })
+    await screen.findByRole('heading', { name: 'Push Day' })
+
+    const kartu = screen.getAllByRole('listitem')[0]
+    // Scroll + highlight menyusul setelah state `sorot` ter-commit
+    // — waitFor menunggu flush (race dengan efek konsumsi).
+    await waitFor(() => {
+      expect(elemenScrollTerakhir?.getAttribute('data-card-exercise')).toBe('0')
+      // Set 1 exercise 0 (reps 10, beban 60 kg) — mobile span +
+      // desktop td (D4 dua render) SAMA-SAMA disorot.
+      const selReps = within(kartu).getAllByText('10')
+      expect(selReps).toHaveLength(2)
+      const selBeban = within(kartu).getAllByText('60 kg')
+      expect(selBeban).toHaveLength(2)
+      for (const sel of [...selReps, ...selBeban]) {
+        expect(sel.className).toContain('bg-primary-soft')
+      }
+    })
+
+    // Set 2 (reps 8, beban 62,5 kg) TIDAK disorot.
+    const set2 = [...within(kartu).getAllByText('8'), ...within(kartu).getAllByText('62,5 kg')]
+    expect(set2.length).toBeGreaterThan(0)
+    for (const sel of set2) {
+      expect(sel.className).not.toContain('bg-primary-soft')
+    }
+  })
+
+  it('tanpa state → tanpa scroll & tanpa highlight (perilaku lama)', async () => {
+    buka()
+    await screen.findByRole('heading', { name: 'Push Day' })
+
+    expect(elemenScrollTerakhir).toBeNull()
+    const kartu = screen.getAllByRole('listitem')[0]
+    for (const sel of within(kartu).getAllByText('10')) {
+      expect(sel.className).not.toContain('bg-primary-soft')
+    }
   })
 })

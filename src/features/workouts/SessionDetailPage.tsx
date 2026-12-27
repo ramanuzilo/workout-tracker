@@ -30,10 +30,14 @@
 //   **"Menghapus…"**; sukses → toast **"Workout dihapus."** +
 //   navigasi `/history`; gagal → dialog tertutup, **banner error +
 //   Coba lagi** (retry) dan data tetap tampil (§6.6 "Hapus").
+// - **Setelah simpan edit (T4-12 #5):** editor mengirim
+//   `hasilSimpanEdit` via `location.state` → scroll ke card
+//   exercise baru, atau scroll + highlight cell Reps/Beban yang
+//   berubah (~2,5 detik); state dikonsumsi sekali lalu dibersihkan.
 // ============================================================
 
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Banner } from '@/components/ui/Banner'
 import { Button, IconButton } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -49,6 +53,7 @@ import {
 import { formatDateID } from '@/lib/date'
 import { LABEL_KATEGORI, LABEL_TRACKING } from '@/features/exercises/labels'
 import { deleteWorkoutSession, getWorkoutSession } from './api'
+import type { HasilSimpanEdit } from './hasil-simpan'
 import { LayarTidakDitemukan } from './components/LayarTidakDitemukan'
 import type { WorkoutSession } from '@/types/domain'
 
@@ -134,6 +139,36 @@ export function SessionDetailPage() {
       batal = true
     }
   }, [id, epochMuat])
+
+  // --- Revisi T4-12 #5: scroll/highlight hasil simpan edit ---
+  // Editor mengirim `hasilSimpanEdit` lewat location.state (opsi C,
+  // mode edit saja): exercise baru → scroll ke card; nilai berubah
+  // → scroll + highlight cell Reps/Beban. State dikonsumsi SEKALI
+  // lalu dibersihkan (replace) agar back-navigation tidak
+  // mengulang. Highlight mati sendiri via timeout (efek terpisah)
+  // sehingga tetap berjalan di StrictMode (setup→cleanup→setup).
+  const lokasi = useLocation()
+  const [sorot, setSorot] = useState<HasilSimpanEdit | null>(null)
+
+  useEffect(() => {
+    if (statusMuat !== 'siap') return
+    const hasil = (lokasi.state as { hasilSimpanEdit?: HasilSimpanEdit } | null | undefined)
+      ?.hasilSimpanEdit
+    if (!hasil) return
+    if (hasil.jenis === 'nilaiBerubah') setSorot(hasil)
+    document
+      .querySelector(`[data-card-exercise="${hasil.index}"]`)
+      ?.scrollIntoView?.({ block: 'center' })
+    navigate(lokasi.pathname, { replace: true, state: null })
+  }, [statusMuat, lokasi, navigate])
+
+  // Highlight hilang sendiri ~2,5 detik (kelas dihapus dari state;
+  // animasi CSS ikut berhenti — lihat index.css `evoltra-sorot`).
+  useEffect(() => {
+    if (!sorot) return undefined
+    const timer = window.setTimeout(() => setSorot(null), 2500)
+    return () => window.clearTimeout(timer)
+  }, [sorot])
 
   // --- Hapus workout (T2-19, §8.8 delete flow / O03 §6.11) ---
   const toast = useToast()
@@ -319,8 +354,24 @@ export function SessionDetailPage() {
             volume: set.weight > 0 ? teksKg(setVolume(set.weight, set.reps)) : '—',
           }))
 
+          // Revisi T4-12 #5: cell Reps/Beban set yang berubah
+          // disorot (mobile grid + desktop tabel, D4) — kelas
+          // `bg-primary-soft` dilepas lagi oleh timeout ~2,5 detik
+          // di state `sorot` (bukan warna saja: toast "Workout
+          // tersimpan." tetap jadi penanda teks).
+          const disorotSet = (setIndex: number) =>
+            sorot?.jenis === 'nilaiBerubah' &&
+            sorot.index === indeks &&
+            sorot.sets.includes(setIndex)
+          const kelasSel = (setIndex: number) =>
+            disorotSet(setIndex) ? ' rounded bg-primary-soft px-1' : ''
+
           return (
-            <li key={`${entry.id ?? entry.exerciseId}-${indeks}`} className="rounded-card border border-line bg-surface p-4">
+            <li
+              key={`${entry.id ?? entry.exerciseId}-${indeks}`}
+              data-card-exercise={indeks}
+              className="rounded-card border border-line bg-surface p-4"
+            >
               <div className="mb-3">
                 <h2 className="font-semibold text-ink">
                   {indeks + 1}. {ex?.name ?? ''}
@@ -345,14 +396,14 @@ export function SessionDetailPage() {
                     <span>Beban</span>
                     <span>Volume</span>
                   </div>
-                  {barisSet.map((b) => (
+                  {barisSet.map((b, i) => (
                     <div
                       key={b.nomor}
                       className="grid grid-cols-[2.5rem_1fr_1fr_1fr] gap-2 border-t border-line py-1.5 text-sm tabular-nums text-ink"
                     >
                       <span className="text-center">{b.nomor}</span>
-                      <span>{b.reps}</span>
-                      <span>{b.beban}</span>
+                      <span className={kelasSel(i)}>{b.reps}</span>
+                      <span className={kelasSel(i)}>{b.beban}</span>
                       <span>{b.volume}</span>
                     </div>
                   ))}
@@ -383,13 +434,15 @@ export function SessionDetailPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {barisSet.map((b) => (
+                      {barisSet.map((b, i) => (
                         <tr key={b.nomor} className="border-b border-line last:border-0">
                           <td className="py-1.5 text-center text-sm tabular-nums text-ink">
                             {b.nomor}
                           </td>
-                          <td className="py-1.5 text-sm tabular-nums text-ink">{b.reps}</td>
-                          <td className="py-1.5 text-sm tabular-nums text-ink">
+                          <td className={`py-1.5 text-sm tabular-nums text-ink${kelasSel(i)}`}>
+                            {b.reps}
+                          </td>
+                          <td className={`py-1.5 text-sm tabular-nums text-ink${kelasSel(i)}`}>
                             {b.beban}
                           </td>
                           <td className="py-1.5 text-right text-sm tabular-nums text-ink">

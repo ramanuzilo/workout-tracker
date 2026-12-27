@@ -15,7 +15,7 @@
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui/Toast'
 import { AppError } from '@/lib/errors'
@@ -135,6 +135,19 @@ const DRAFT_EDIT: SessionDraft = {
   exercises: SESI_EDIT.exercises,
 }
 
+/** Probe route detail — menangkap `location.state` hasil simpan
+ *  (revisi T4-12 #5) tanpa mengubah teks "Detail sesi" yang
+ *  dipakai test lain. */
+function ProbeDetail() {
+  const lokasi = useLocation()
+  return (
+    <>
+      <p>Detail sesi</p>
+      <p data-testid="state-simpan">{JSON.stringify(lokasi.state)}</p>
+    </>
+  )
+}
+
 const buka = (path = '/workout/new') =>
   render(
     <MemoryRouter initialEntries={['/', path]}>
@@ -146,7 +159,7 @@ const buka = (path = '/workout/new') =>
           {/* CTA "Kembali ke History" (T2-17, §6.11). */}
           <Route path="/history" element={<p>Halaman history</p>} />
           <Route path="/workout/new" element={<WorkoutEditorPage />} />
-          <Route path="/workout/:id" element={<p>Detail sesi</p>} />
+          <Route path="/workout/:id" element={<ProbeDetail />} />
           <Route path="/workout/:id/edit" element={<WorkoutEditorPage />} />
         </Routes>
       </ToastProvider>
@@ -363,6 +376,82 @@ describe('WorkoutEditorPage — klarifikasi workout vs exercise (revisi T4-12 #4
     await user.click(screen.getAllByRole('button', { name: /Simpan/ })[0])
     expect(await screen.findByText('Tambahkan minimal satu exercise.')).toBeTruthy()
     expect(screen.queryByText(/Belum ada exercise/)).toBeNull()
+  })
+})
+
+describe('WorkoutEditorPage — hasil simpan ke Session Detail (revisi T4-12 #5)', () => {
+  /** `location.state` yang diterima ProbeDetail setelah navigasi. */
+  const stateSimpan = () =>
+    JSON.parse(screen.getByTestId('state-simpan').textContent ?? 'null') as {
+      hasilSimpanEdit?: unknown
+    } | null
+
+  const judulEdit = async () => {
+    await screen.findByRole('heading', { level: 1, name: 'Edit Workout' })
+  }
+
+  it('mode edit + exercise baru → exerciseBaru di index terakhir', async () => {
+    const user = userEvent.setup()
+    buka('/workout/sesi-edit-1/edit')
+    await judulEdit()
+
+    // Tambah exercise ketiga (append — §6.4) + isi setnya agar valid.
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const daftar = within(screen.getByRole('list', { name: 'Exercise dalam sesi' }))
+    const kartuBaru = daftar.getAllByRole('listitem')[2]
+    await user.type(within(kartuBaru).getAllByLabelText('Reps set 1')[0], '10')
+    await user.type(within(kartuBaru).getAllByLabelText('Beban (kg) set 1')[0], '40')
+
+    await user.click(screen.getAllByRole('button', { name: /Simpan/ })[0])
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(stateSimpan()).toEqual({
+      hasilSimpanEdit: { jenis: 'exerciseBaru', index: 2 },
+    })
+  })
+
+  it('edit nilai set → nilaiBerubah + index set yang berubah', async () => {
+    const user = userEvent.setup()
+    buka('/workout/sesi-edit-1/edit')
+    await judulEdit()
+
+    // Reps set pertama exercise 0: 10 → 12 (input pertama dari
+    // pasangan mobile+desktop D4 — keduanya terkendali state sama).
+    const reps = screen.getAllByLabelText('Reps set 1')[0]
+    await user.clear(reps)
+    await user.type(reps, '12')
+
+    await user.click(screen.getAllByRole('button', { name: /Simpan/ })[0])
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(stateSimpan()).toEqual({
+      hasilSimpanEdit: { jenis: 'nilaiBerubah', index: 0, sets: [0] },
+    })
+  })
+
+  it('mode edit tanpa perubahan → tanpa state (perilaku lama)', async () => {
+    const user = userEvent.setup()
+    buka('/workout/sesi-edit-1/edit')
+    await judulEdit()
+
+    await user.click(screen.getAllByRole('button', { name: /Simpan/ })[0])
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(stateSimpan()).toBeNull()
+  })
+
+  it('mode create → tanpa state (cakupan edit saja, keputusan user)', async () => {
+    const user = userEvent.setup()
+    buka('/workout/new')
+
+    await user.click(screen.getByRole('button', { name: 'Tambah Exercise' }))
+    await pilihDiPicker(user, 'Bench Press')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await user.type(screen.getAllByLabelText('Reps set 1')[0], '10')
+    await user.type(screen.getAllByLabelText('Beban (kg) set 1')[0], '40')
+
+    await user.click(screen.getAllByRole('button', { name: /Simpan/ })[0])
+    expect(await screen.findByText('Workout tersimpan.')).toBeTruthy()
+    expect(stateSimpan()).toBeNull()
   })
 })
 

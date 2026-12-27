@@ -81,6 +81,7 @@ import {
   simpanDraft,
 } from '@/lib/draft-storage'
 import { getWorkoutSession, saveWorkoutSession } from './api'
+import { hitungHasilSimpan } from './hasil-simpan'
 import type { Exercise, PreviousSet, SessionDraft } from '@/types/domain'
 import { ExercisePicker } from './components/ExercisePicker'
 import { ExerciseBlock } from './components/ExerciseBlock'
@@ -595,7 +596,11 @@ export function WorkoutEditorPage() {
         isEdit: mode === 'edit',
       })
       toast.success('Workout tersimpan.')
-      navigate(`/workout/${sessionId}`)
+      // Revisi T4-12 #5 (keputusan user: opsi C, mode edit saja):
+      // teruskan diff draft vs baseline → Session Detail scroll/
+      // highlight ke titik perubahan (lihat hasil-simpan.ts).
+      const hasil = mode === 'edit' ? hitungHasilSimpan(draft, baseline) : null
+      navigate(`/workout/${sessionId}`, { state: hasil ? { hasilSimpanEdit: hasil } : null })
     } catch (err) {
       // 6. Gagal: pertahankan SELURUH state + draft (tidak ada
       // reset apa pun di sini); banner error + **Coba lagi**.
