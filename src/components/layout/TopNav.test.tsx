@@ -82,3 +82,13 @@ describe('TopNav — active state §3.2/§7.4', () => {
     expect(pasif.className).not.toContain('font-semibold')
   })
 })
+
+describe('TopNav — fokus keyboard membulat (revisi T4-12)', () => {
+  it('item nav punya focus-visible:rounded (ring mengikuti radius, bukan siku)', () => {
+    renderNav('/')
+    const nav = screen.getByRole('navigation', { name: 'Navigasi utama' })
+    for (const link of within(nav).getAllByRole('link')) {
+      expect(link.className).toContain('focus-visible:rounded')
+    }
+  })
+})

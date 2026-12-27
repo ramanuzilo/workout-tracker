@@ -73,7 +73,9 @@ export function TopNav() {
                 aria-current={aktif ? 'page' : undefined}
                 className={[
                   'flex items-center whitespace-nowrap border-b-2 px-2.5 text-sm transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
+                  // Revisi T4-12 (user): fokus keyboard → item membulat
+                  // (ring mengikuti radius) — sebelumnya sudut siku.
+                  'focus-visible:outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-inset',
                   aktif
                     ? 'border-primary font-semibold text-primary'
                     : 'border-transparent font-medium text-ink-muted hover:text-ink',

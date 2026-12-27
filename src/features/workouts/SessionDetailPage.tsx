@@ -357,16 +357,18 @@ export function SessionDetailPage() {
           // Revisi T4-12 #5: cell Reps/Beban set yang berubah
           // disorot (mobile grid + desktop tabel, D4). Kelas
           // `transition-colors` SELALU terpasang → highlight muncul
-          // & hilang dengan fade halus (±0,5 dtk) — tanpa perubahan
-          // padding/ukuran sel (keputusan user). Highlight dilepas
-          // timeout ~2,5 detik di state `sorot`; toast "Workout
-          // tersimpan." tetap jadi penanda teks (bukan warna saja).
+          // & hilang dengan fade halus (±0,5 dtk). Bentuk
+          // `rounded` + bg saja — TANPA padding → ukuran sel
+          // tetap sama saat highlight masuk/keluar (keputusan
+          // user). Highlight dilepas timeout ~2,5 detik di state
+          // `sorot`; toast "Workout tersimpan." tetap jadi penanda
+          // teks (bukan warna saja).
           const disorotSet = (setIndex: number) =>
             sorot?.jenis === 'nilaiBerubah' &&
             sorot.index === indeks &&
             sorot.sets.includes(setIndex)
           const kelasSel = (setIndex: number) =>
-            disorotSet(setIndex) ? ' bg-primary-soft' : ''
+            disorotSet(setIndex) ? ' rounded bg-primary-soft' : ''
 
           return (
             <li

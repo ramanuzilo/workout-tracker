@@ -452,6 +452,9 @@ describe('SessionDetailPage — hasil simpan edit (revisi T4-12 #5)', () => {
       expect(selBeban).toHaveLength(2)
       for (const sel of [...selReps, ...selBeban]) {
         expect(sel.className).toContain('bg-primary-soft')
+        // Revisi user: highlight membulat — TANPA padding (ukuran sel tetap).
+        expect(sel.className).toContain('rounded')
+        expect(sel.className).not.toContain('px-1')
       }
     })
 
