@@ -297,6 +297,18 @@ describe('SessionDetailPage — aksi (§6.6)', () => {
     expect(tombol).toHaveLength(1)
     expect(tombol[0].className).toContain('bg-danger')
   })
+
+  it('Edit & Hapus workout seragam size lg — satu ukuran (revisi T4-12 #2)', async () => {
+    buka()
+    await screen.findByRole('heading', { name: 'Push Day' })
+    // lg = `min-h-12` (48 px mobile) — ketiga tombol edit/hapus sama.
+    const editMobile = screen.getByRole('button', { name: 'Edit Workout' })
+    const editHeader = screen.getByRole('button', { name: /^Edit$/ })
+    const hapus = screen.getAllByRole('button', { name: 'Hapus workout' })[0]
+    expect(editMobile.className).toContain('min-h-12')
+    expect(editHeader.className).toContain('min-h-12')
+    expect(hapus.className).toContain('min-h-12')
+  })
 })
 
 describe('SessionDetailPage — hapus workout (O03, T2-19)', () => {

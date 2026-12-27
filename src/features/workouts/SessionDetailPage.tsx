@@ -258,7 +258,11 @@ export function SessionDetailPage() {
           </p>
         </div>
         <div className="hidden md:block">
-          <Button onClick={keEdit}>Edit</Button>
+          {/* Revisi T4-12 #2: ukuran disamakan dengan Hapus workout
+              (lg) — edit & hapus satu ukuran di seluruh breakpoint. */}
+          <Button size="lg" onClick={keEdit}>
+            Edit
+          </Button>
         </div>
       </header>
 
@@ -424,9 +428,10 @@ export function SessionDetailPage() {
           <span aria-hidden="true" className="h-px flex-1 bg-line" />
         </div>
         {/* **Hapus workout** (T2-19): danger terpisah di bawah
-            (§6.6 wireframe) → **O03** di bawah. */}
+            (§6.6 wireframe) → **O03** di bawah. Revisi T4-12 #2:
+            `size="lg"` — tinggi/font seragam dengan Edit Workout. */}
         <div className="flex justify-center">
-          <Button variant="danger" className="w-full md:w-auto" onClick={bukaDialogHapus}>
+          <Button variant="danger" size="lg" className="w-full md:w-auto" onClick={bukaDialogHapus}>
             Hapus workout
           </Button>
         </div>

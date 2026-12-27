@@ -48,15 +48,13 @@ function IkonRumah() {
   )
 }
 
-function IkonDaftar() {
+/** Ikon jam (lingkaran + jarum) — History (revisi T4-12 #1:
+ *  ikon "daftar" dianggap membingungkan peserta test; jam =  *  konvensi umum untuk riwayat). */
+function IkonJam() {
   return (
     <Ikon>
-      <path d="M9 6h11" />
-      <path d="M9 12h11" />
-      <path d="M9 18h11" />
-      <path d="M4.5 6h.01" />
-      <path d="M4.5 12h.01" />
-      <path d="M4.5 18h.01" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.25V12l3.5 2" />
     </Ikon>
   )
 }
@@ -113,7 +111,7 @@ export const NAV_ITEMS: NavItem[] = [
     key: 'history',
     label: 'History',
     to: '/history',
-    ikon: <IkonDaftar />,
+    ikon: <IkonJam />,
     aktif: (pathname) => pathname.startsWith('/history'),
   },
   {

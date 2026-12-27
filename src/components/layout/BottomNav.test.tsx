@@ -45,6 +45,14 @@ describe('BottomNav — struktur (§3.2)', () => {
     expect(ikon).toBeTruthy()
   })
 
+  it('ikon History = jam — lingkaran + jarum (revisi T4-12 #1)', () => {
+    renderNav('/')
+    const history = screen.getByRole('link', { name: 'History' })
+    // Jam: satu circle + satu path jarum. Ikon "daftar" lama = 6 path tanpa circle.
+    expect(history.querySelector('circle')).toBeTruthy()
+    expect(history.querySelectorAll('path').length).toBeLessThanOrEqual(2)
+  })
+
   it('item Workout menuju /workout/new (bukan /workout)', () => {
     renderNav('/')
     expect(screen.getByRole('link', { name: 'Workout' }).getAttribute('href')).toBe('/workout/new')
