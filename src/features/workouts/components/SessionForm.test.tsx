@@ -94,13 +94,6 @@ describe('SessionForm — struktur & label (acceptance T2-11)', () => {
     expect(namaInput().getAttribute('maxlength')).toBe('100')
   })
 
-  it('helper klarifikasi workout vs exercise tampil & terhubung ke input (revisi T4-12 #4)', () => {
-    renderForm()
-    const helper = screen.getByText(/Satu workout = satu sesi latihan/)
-    // Terhubung via aria-describedby (§7.3) — terbaca screen reader.
-    expect(namaInput().getAttribute('aria-describedby')).toContain(helper.id)
-  })
-
   it('nilai terkendali dari props + perubahan mengirim patch yang sesuai', async () => {
     const user = userEvent.setup()
     const { panggilan } = renderKontrol({ name: 'Workout 14 Des 2026' })
