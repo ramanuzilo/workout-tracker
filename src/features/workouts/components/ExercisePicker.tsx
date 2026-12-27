@@ -23,7 +23,7 @@
 //   judul dialog yang berbeda.
 // ============================================================
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useHref, useNavigate } from 'react-router-dom'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
@@ -93,6 +93,15 @@ export interface ExercisePickerProps {
    * "memilih item navigasi"). Tanpa prop → navigasi langsung.
    */
   onMintaNavigasi?: (lakukan: () => void) => void
+  /**
+   * Pemisahan dua kelompok (revisi T4-12 #7, §6.8 — hanya
+   * Progress): set ID exercise yang PERNAH dilakukan. Bila diisi
+   * DAN hasil filter terbagi dua kelompok → daftar tampil dua
+   * seksi berlabel "Pernah dilakukan" / "Belum pernah dilakukan".
+   * Selainnya (tanpa prop — O01 editor; semua pernah; semua
+   * belum) → daftar tunggal A–Z seperti biasa.
+   */
+  kelompokPernah?: ReadonlySet<string> | null
 }
 
 export function ExercisePicker({
@@ -102,9 +111,14 @@ export function ExercisePicker({
   title = 'Tambah Exercise',
   usedExerciseIds = [],
   onMintaNavigasi,
+  kelompokPernah = null,
 }: ExercisePickerProps) {
   const navigate = useNavigate()
   const hrefExercise = useHref('/exercises')
+  // Label seksi kelompok (revisi T4-12 #7) — useId di level
+  // komponen (rules hooks: tidak boleh di dalam percabangan).
+  const idPernah = useId()
+  const idBelum = useId()
 
   const [search, setSearch] = useState('')
   const [kategori, setKategori] = useState<KategoriPilihan>('all')
@@ -192,52 +206,87 @@ export function ExercisePicker({
     }
 
     const usedSet = new Set(usedExerciseIds)
+    const daftar = data ?? []
+
+    const renderItem = (exercise: Exercise) => {
+      const sudahAda = usedSet.has(exercise.id)
+      return (
+        <li key={exercise.id}>
+          <button
+            type="button"
+            onClick={() => pilih(exercise)}
+            className={[
+              'flex w-full items-center gap-3 rounded-card border border-line bg-surface px-3 py-3',
+              'text-left transition-colors hover:bg-primary-soft',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+            ].join(' ')}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold text-ink">{exercise.name}</span>
+                {exercise.isCustom && (
+                  <span className="rounded-full border border-line bg-primary-soft px-2 py-0.5 text-xs font-medium text-ink">
+                    Milik saya
+                  </span>
+                )}
+              </span>
+              <span className="mt-1 block text-sm text-ink-muted">
+                {LABEL_KATEGORI[exercise.category]} · {LABEL_TRACKING[exercise.trackingType]}
+              </span>
+              {sudahAda && (
+                <span className="mt-1 block text-xs text-ink-muted">
+                  Sudah ada di sesi ini
+                </span>
+              )}
+            </span>
+            {/* Ikon + dekoratif: seluruh baris adalah satu tombol
+                yang sama (menambah & menutup, §6.4). */}
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"
+            >
+              {IKON_TAMBAH}
+            </span>
+          </button>
+        </li>
+      )
+    }
+
+    // Revisi T4-12 #7 (§6.8, keputusan user): dua seksi berlabel
+    // HANYA bila prop dikirim DAN hasil terbagi dua kelompok —
+    // semua pernah / semua belum (mis. pengguna baru) → daftar
+    // tunggal tanpa label (label penuh atas daftar seragam = noise).
+    // Urutan dalam kelompok mengikuti data (A–Z, §6.3).
+    const pernah = kelompokPernah ? daftar.filter((e) => kelompokPernah.has(e.id)) : []
+    const belum = kelompokPernah ? daftar.filter((e) => !kelompokPernah.has(e.id)) : []
+
+    if (pernah.length === 0 || belum.length === 0) {
+      return (
+        <ul className="space-y-2" aria-label="Daftar exercise">
+          {daftar.map(renderItem)}
+        </ul>
+      )
+    }
+
     return (
-      <ul className="space-y-2" aria-label="Daftar exercise">
-        {(data ?? []).map((exercise) => {
-          const sudahAda = usedSet.has(exercise.id)
-          return (
-            <li key={exercise.id}>
-              <button
-                type="button"
-                onClick={() => pilih(exercise)}
-                className={[
-                  'flex w-full items-center gap-3 rounded-card border border-line bg-surface px-3 py-3',
-                  'text-left transition-colors hover:bg-primary-soft',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
-                ].join(' ')}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-semibold text-ink">{exercise.name}</span>
-                    {exercise.isCustom && (
-                      <span className="rounded-full border border-line bg-primary-soft px-2 py-0.5 text-xs font-medium text-ink">
-                        Milik saya
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-1 block text-sm text-ink-muted">
-                    {LABEL_KATEGORI[exercise.category]} · {LABEL_TRACKING[exercise.trackingType]}
-                  </span>
-                  {sudahAda && (
-                    <span className="mt-1 block text-xs text-ink-muted">
-                      Sudah ada di sesi ini
-                    </span>
-                  )}
-                </span>
-                {/* Ikon + dekoratif: seluruh baris adalah satu tombol
-                    yang sama (menambah & menutup, §6.4). */}
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"
-                >
-                  {IKON_TAMBAH}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      <div className="space-y-4">
+        <section aria-labelledby={idPernah}>
+          <h3 id={idPernah} className="mb-2 text-sm font-semibold text-ink-muted">
+            Pernah dilakukan
+          </h3>
+          <ul className="space-y-2" aria-labelledby={idPernah}>
+            {pernah.map(renderItem)}
+          </ul>
+        </section>
+        <section aria-labelledby={idBelum}>
+          <h3 id={idBelum} className="mb-2 text-sm font-semibold text-ink-muted">
+            Belum pernah dilakukan
+          </h3>
+          <ul className="space-y-2" aria-labelledby={idBelum}>
+            {belum.map(renderItem)}
+          </ul>
+        </section>
+      </div>
     )
   }
 

@@ -9,7 +9,7 @@
 // ============================================================
 
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,10 +54,11 @@ const state = (override: Partial<AsyncState<Exercise[]>> = {}): AsyncState<Exerc
 interface HostProps {
   initiallyOpen?: boolean
   usedExerciseIds?: string[]
+  kelompokPernah?: ReadonlySet<string> | null
 }
 
 /** Host tiruan editor: draft = daftar exercise yang dipilih. */
-function Host({ initiallyOpen = false, usedExerciseIds }: HostProps) {
+function Host({ initiallyOpen = false, usedExerciseIds, kelompokPernah }: HostProps) {
   const [draft, setDraft] = useState<Exercise[]>([])
   const [open, setOpen] = useState(initiallyOpen)
 
@@ -76,6 +77,7 @@ function Host({ initiallyOpen = false, usedExerciseIds }: HostProps) {
         onClose={() => setOpen(false)}
         onSelect={(exercise) => setDraft((prev) => [...prev, exercise])}
         usedExerciseIds={usedExerciseIds}
+        kelompokPernah={kelompokPernah}
       />
       <Routes>
         <Route path="/exercises" element={<div>HALAMAN EXERCISE</div>} />
@@ -301,5 +303,38 @@ describe('ExercisePicker — keyboard-only (T2-02 verifikasi)', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(draft().textContent).toContain('Bench Press')
+  })
+})
+
+describe('ExercisePicker — pemisahan kelompok (revisi T4-12 #7)', () => {
+  it('prop terbagi → dua seksi berlabel, "Pernah dilakukan" di atas', () => {
+    // DIPS (e2) pernah, BENCH (e1) belum.
+    renderHost({ initiallyOpen: true, kelompokPernah: new Set(['e2']) })
+
+    const pernah = screen.getByRole('list', { name: 'Pernah dilakukan' })
+    const belum = screen.getByRole('list', { name: 'Belum pernah dilakukan' })
+    expect(within(pernah).getByRole('button', { name: /Dips/ })).toBeTruthy()
+    expect(within(pernah).queryByRole('button', { name: /Bench Press/ })).toBeNull()
+    expect(within(belum).getByRole('button', { name: /Bench Press/ })).toBeTruthy()
+    expect(within(belum).queryByRole('button', { name: /Dips/ })).toBeNull()
+
+    // Urutan DOM: seksi pernah sebelum belum.
+    const judul = screen.getAllByRole('heading', { level: 3 }).map((el) => el.textContent)
+    expect(judul).toEqual(['Pernah dilakukan', 'Belum pernah dilakukan'])
+  })
+
+  it('semua satu kelompok → daftar tunggal tanpa label (noise dihindari)', () => {
+    renderHost({ initiallyOpen: true, kelompokPernah: new Set(['e1', 'e2']) })
+
+    expect(screen.getByRole('list', { name: 'Daftar exercise' })).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Pernah dilakukan' })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
+
+  it('tanpa prop → daftar tunggal (O01 editor, perilaku lama)', () => {
+    renderHost({ initiallyOpen: true })
+
+    expect(screen.getByRole('list', { name: 'Daftar exercise' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
   })
 })

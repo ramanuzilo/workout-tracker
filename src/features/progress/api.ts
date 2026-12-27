@@ -91,3 +91,25 @@ export async function getExerciseEntries(
 
   return entries
 }
+
+/**
+ * ID exercise yang PERNAH muncul di sesi pemakai (revisi T4-12 #7,
+ * UI_UX_SPEC §6.8 — pemisahan urutan picker Progress).
+ *
+ * Satu query polos `workout_exercises.select('exercise_id')` tanpa
+ * filter client — pembatas milik pemakai sepenuhnya oleh RLS
+ * (§6.2, pola yang sama dengan `getExerciseEntries`). Hasil
+ * di-`Set` di client (kemunculan ganda = satu ID).
+ *
+ * Kegagalan query MELEMPAR `AppError` (§6.7) — pemanggil
+ * (ProgressPage) memperlakukannya sebagai "tanpa pemisahan"
+ * karena grouping bersifat kosmetik; picker tetap berfungsi.
+ *
+ * @param klien client Supabase (default client app) — untuk test
+ * @throws {AppError} bila query gagal (§6.7)
+ */
+export async function getPerformedExerciseIds(klien: Klien = supabase): Promise<Set<string>> {
+  const { data, error } = await klien.from('workout_exercises').select('exercise_id')
+  if (error) throw mapSupabaseError(error)
+  return new Set((data ?? []).map((row) => row.exercise_id))
+}

@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
   useExercises: vi.fn(),
   /** `track` analytics (T4-08) — progress_viewed saat mount. */
   track: vi.fn(),
+  /** `getPerformedExerciseIds` (revisi T4-12 #7) — pemisahan picker. */
+  pernah: vi.fn(),
 }))
 
 vi.mock('@/hooks/useProgress', () => ({
@@ -39,6 +41,7 @@ vi.mock('@/hooks/useProgress', () => ({
 }))
 vi.mock('@/hooks/useExercises', () => ({ useExercises: h.useExercises }))
 vi.mock('@/lib/analytics', () => ({ track: h.track }))
+vi.mock('./api', () => ({ getPerformedExerciseIds: h.pernah }))
 
 import { ProgressPage } from './ProgressPage'
 
@@ -122,6 +125,8 @@ beforeEach(() => {
   pasangUkuranChart()
   progresPerId = {}
   cacheLatih.clear()
+  // Default: Bench Press pernah dilakukan, lainnya belum → terbagi.
+  h.pernah.mockResolvedValue(new Set(['e-bench']))
 
   h.useProgress.mockImplementation((id: string | null) => progresPerId[id ?? ''] ?? STATE_KOSONG)
   h.useExercises.mockImplementation(
@@ -506,5 +511,41 @@ describe('ProgressPage — analytics (T4-08)', () => {
     expect(h.track).toHaveBeenCalledWith('progress_viewed')
     expect(h.track).toHaveBeenCalledTimes(1)
     expect(h.track.mock.calls[0]).toHaveLength(1)
+  })
+})
+
+describe('ProgressPage — pemisahan picker (revisi T4-12 #7)', () => {
+  it('dua seksi berlabel: pernah di atas, belum di bawah', async () => {
+    const user = userEvent.setup()
+    renderProgress()
+    await user.click(screen.getByRole('button', { name: /^Exercise/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pilih exercise' })
+
+    const pernah = within(dialog).getByRole('list', { name: 'Pernah dilakukan' })
+    const belum = within(dialog).getByRole('list', { name: 'Belum pernah dilakukan' })
+    expect(within(pernah).getByRole('button', { name: /Bench Press/ })).toBeTruthy()
+    expect(within(pernah).queryByRole('button', { name: /Squat/ })).toBeNull()
+    expect(within(belum).getByRole('button', { name: /Squat/ })).toBeTruthy()
+    expect(within(belum).getByRole('button', { name: /Dips/ })).toBeTruthy()
+
+    // Urutan DOM: seksi "Pernah dilakukan" sebelum "Belum pernah".
+    const judul = within(dialog)
+      .getAllByRole('heading', { level: 3 })
+      .map((el) => el.textContent)
+    expect(judul).toEqual(['Pernah dilakukan', 'Belum pernah dilakukan'])
+  })
+
+  it('query pemisahan gagal → satu daftar tanpa label (graceful)', async () => {
+    h.pernah.mockRejectedValue(new Error('jaringan'))
+    const user = userEvent.setup()
+    renderProgress()
+    await user.click(screen.getByRole('button', { name: /^Exercise/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pilih exercise' })
+
+    expect(within(dialog).getByRole('list', { name: 'Daftar exercise' })).toBeTruthy()
+    expect(within(dialog).queryByRole('heading', { level: 3 })).toBeNull()
+    // Pemilihan tetap berfungsi tanpa pemisahan.
+    await user.click(within(dialog).getByRole('button', { name: /Bench Press/ }))
+    expect(await screen.findByRole('button', { name: 'Exercise Bench Press' })).toBeTruthy()
   })
 })

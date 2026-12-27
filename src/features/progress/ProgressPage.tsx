@@ -54,6 +54,7 @@ import { LABEL_KATEGORI } from '@/features/exercises/labels'
 import { ExercisePicker } from '@/features/workouts/components/ExercisePicker'
 import { useBannerRetry } from '@/hooks/useBannerRetry'
 import { useProgress } from '@/hooks/useProgress'
+import { getPerformedExerciseIds } from './api'
 import { formatDateID } from '@/lib/date'
 import { track } from '@/lib/analytics'
 import type { Exercise, ProgressPoint } from '@/types/domain'
@@ -190,6 +191,10 @@ export function ProgressPage() {
   // ikon filter di judul chart; `{}` = semua tanggal.
   const [rentang, setRentang] = useState<Rentang>({})
   const [pilihTerbuka, setPilihTerbuka] = useState(false)
+  // Revisi T4-12 #7: pemisahan urutan picker (§6.8) — ID exercise
+  // yang PERNAH muncul di sesi pemakai. `null` = belum dimuat /
+  // gagal → picker tanpa pemisahan (grouping kosmetik, lihat api.ts).
+  const [pernahIds, setPernahIds] = useState<ReadonlySet<string> | null>(null)
 
   const progres = useProgress(exercise?.id ?? null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -211,6 +216,21 @@ export function ProgressPage() {
   useEffect(() => {
     if (exercise) triggerRef.current?.focus()
   }, [exercise])
+
+  // Ambil ID yang pernah dilakukan sekali saat mount (T4-12 #7).
+  // Gagal → diam (state tetap null → tanpa pemisahan); error
+  // tidak ditampilkan karena tidak menghalangi pemakaian halaman.
+  useEffect(() => {
+    let batal = false
+    getPerformedExerciseIds()
+      .then((ids) => {
+        if (!batal) setPernahIds(ids)
+      })
+      .catch(() => undefined)
+    return () => {
+      batal = true
+    }
+  }, [])
 
   const points = progres.data
   // Titik sesuai rentang aktif (revisi poin 4) — chart, ringkasan
@@ -382,6 +402,7 @@ export function ProgressPage() {
         onClose={() => setPilihTerbuka(false)}
         onSelect={setExercise}
         title="Pilih exercise"
+        kelompokPernah={pernahIds}
       />
     </>
   )
