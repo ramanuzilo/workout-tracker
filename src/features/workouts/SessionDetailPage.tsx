@@ -355,16 +355,18 @@ export function SessionDetailPage() {
           }))
 
           // Revisi T4-12 #5: cell Reps/Beban set yang berubah
-          // disorot (mobile grid + desktop tabel, D4) — kelas
-          // `bg-primary-soft` dilepas lagi oleh timeout ~2,5 detik
-          // di state `sorot` (bukan warna saja: toast "Workout
-          // tersimpan." tetap jadi penanda teks).
+          // disorot (mobile grid + desktop tabel, D4). Kelas
+          // `transition-colors` SELALU terpasang → highlight muncul
+          // & hilang dengan fade halus (±0,5 dtk) — tanpa perubahan
+          // padding/ukuran sel (keputusan user). Highlight dilepas
+          // timeout ~2,5 detik di state `sorot`; toast "Workout
+          // tersimpan." tetap jadi penanda teks (bukan warna saja).
           const disorotSet = (setIndex: number) =>
             sorot?.jenis === 'nilaiBerubah' &&
             sorot.index === indeks &&
             sorot.sets.includes(setIndex)
           const kelasSel = (setIndex: number) =>
-            disorotSet(setIndex) ? ' rounded bg-primary-soft px-1' : ''
+            disorotSet(setIndex) ? ' bg-primary-soft' : ''
 
           return (
             <li
@@ -402,8 +404,12 @@ export function SessionDetailPage() {
                       className="grid grid-cols-[2.5rem_1fr_1fr_1fr] gap-2 border-t border-line py-1.5 text-sm tabular-nums text-ink"
                     >
                       <span className="text-center">{b.nomor}</span>
-                      <span className={kelasSel(i)}>{b.reps}</span>
-                      <span className={kelasSel(i)}>{b.beban}</span>
+                      <span className={`transition-colors duration-500${kelasSel(i)}`}>
+                        {b.reps}
+                      </span>
+                      <span className={`transition-colors duration-500${kelasSel(i)}`}>
+                        {b.beban}
+                      </span>
                       <span>{b.volume}</span>
                     </div>
                   ))}
@@ -439,10 +445,14 @@ export function SessionDetailPage() {
                           <td className="py-1.5 text-center text-sm tabular-nums text-ink">
                             {b.nomor}
                           </td>
-                          <td className={`py-1.5 text-sm tabular-nums text-ink${kelasSel(i)}`}>
+                          <td
+                            className={`py-1.5 text-sm tabular-nums text-ink transition-colors duration-500${kelasSel(i)}`}
+                          >
                             {b.reps}
                           </td>
-                          <td className={`py-1.5 text-sm tabular-nums text-ink${kelasSel(i)}`}>
+                          <td
+                            className={`py-1.5 text-sm tabular-nums text-ink transition-colors duration-500${kelasSel(i)}`}
+                          >
                             {b.beban}
                           </td>
                           <td className="py-1.5 text-right text-sm tabular-nums text-ink">
