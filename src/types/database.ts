@@ -19,22 +19,22 @@ export type Database = {
           created_at: string
           event: string
           id: number
-          props: Json
+          props: NonNullable<Json>
           user_id: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
           event: string
-          id?: number
-          props?: Json
+          id?: never
+          props?: NonNullable<Json>
           user_id?: string | null
         }
         Update: {
           created_at?: string
           event?: string
-          id?: number
-          props?: Json
+          id?: never
+          props?: NonNullable<Json>
           user_id?: string | null
         }
         Relationships: []
@@ -182,6 +182,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_my_data: { Args: Record<PropertyKey, never>; Returns: undefined }
       get_previous_sets: {
         Args: { p_exercise_id: string }
         Returns: {

@@ -51,7 +51,9 @@ export async function track(
       event,
       // Kontrak §11.2 `Record<string, unknown>`; nilai dari caller
       // selalu skalar (string/number/boolean) sehingga aman sebagai Json.
-      props: (props ?? {}) as Json,
+      // `NonNullable<Json>` mengikuti tipe generate terbaru (kolom
+      // `not null` — regen T5-01 setelah migration 0007).
+      props: (props ?? {}) as NonNullable<Json>,
     })
 
     if (error) console.error('[analytics]', error)
