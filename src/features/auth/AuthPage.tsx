@@ -96,7 +96,7 @@ const IKON_MATA_TERTUTUP = (
 const IKON_AMPLOP = (
   <svg
     aria-hidden="true"
-    className="h-10 w-10"
+    className="mx-auto h-10 w-10"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
