@@ -1,0 +1,8 @@
+# T5-07 — kanal feedback private beta (PRD §11 Phase 5, §13.1).
+# Isu kosong dimatikan agar setiap laporan masuk form terstruktur
+# (langkah reproduksi + severity) sesuai AC T5-07.
+blank_issues_enabled: false
+contact_links:
+  - name: Instruksi feedback & pelaporan bug
+    url: https://github.com/ramanuzilo/workout-tracker/blob/main/FEEDBACK.md
+    about: Baca dulu sebelum membuat issue — cara lapor dan aturan privasi.

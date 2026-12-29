@@ -1,0 +1,65 @@
+# T5-07 — template bug report (AC: langkah reproduksi + severity).
+name: Laporan Bug
+description: Ada yang rusak atau tidak sesuai di EVOLTRA.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah membantu menguji EVOLTRA.
+        **Jangan menulis data pribadi** (nama, email, isi latihan asli) di issue — lihat [FEEDBACK.md](https://github.com/ramanuzilo/workout-tracker/blob/main/FEEDBACK.md).
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: Seberapa parah dampaknya?
+      options:
+        - Kritis — alur utama rusak (login, simpan workout, data salah/bocor)
+        - Major — fitur tidak bisa dipakai, ada jalan alternatif
+        - Minor — kosmetik / tidak menghalangi pekerjaan
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah reproduksi
+      description: Nomor langkah dari awal — apa yang Anda klik/tulis.
+      placeholder: |
+        1. Buka …
+        2. Klik …
+        3. Isi …
+    validations:
+      required: true
+  - type: textarea
+    id: ekspektasi
+    attributes:
+      label: Yang diharapkan
+    validations:
+      required: true
+  - type: textarea
+    id: aktual
+    attributes:
+      label: Yang terjadi (aktual)
+      description: Sertakan pesan error bila ada (boleh screenshot).
+    validations:
+      required: true
+  - type: input
+    id: lingkungan
+    attributes:
+      label: Browser & perangkat
+      placeholder: mis. Chrome 146 / Android 14
+    validations:
+      required: true
+  - type: dropdown
+    id: frekuensi
+    attributes:
+      label: Frekuensi
+      options:
+        - Selalu terjadi
+        - Kadang-kadang
+        - Sekali saja
+      default: 0
+    validations:
+      required: true

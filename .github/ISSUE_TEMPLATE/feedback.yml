@@ -1,0 +1,39 @@
+# T5-07 — umpan balik pengalaman (PRD §13.1: masalah, waktu
+# penyelesaian, alasan pengguna tidak menyelesaikan logging).
+name: Feedback Pengalaman
+description: Saran, bagian yang membingungkan, atau pengalaman Anda memakai EVOLTRA.
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Jangan menulis data pribadi** (nama, email, isi latihan asli) di issue — lihat [FEEDBACK.md](https://github.com/ramanuzilo/workout-tracker/blob/main/FEEDBACK.md).
+  - type: dropdown
+    id: jenis
+    attributes:
+      label: Jenis feedback
+      options:
+        - Bagian yang membingungkan / sulit
+        - Usul perbaikan
+        - Hal yang sudah bagus
+        - Lainnya
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: cerita
+    attributes:
+      label: Ceritakan
+      description: Apa yang coba Anda lakukan, dan apa yang terjadi?
+    validations:
+      required: true
+  - type: input
+    id: durasi
+    attributes:
+      label: Perkiraan waktu menyelesaikan tugas
+      placeholder: mis. 2 menit mencatat 1 workout / tidak selesai
+  - type: textarea
+    id: alasan
+    attributes:
+      label: Bila tidak selesai — mengapa berhenti?
