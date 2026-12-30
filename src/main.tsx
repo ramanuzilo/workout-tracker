@@ -39,6 +39,15 @@ if (!env.ok) {
     </StrictMode>,
   )
 } else {
+  // PWA (T5-11): daftarkan service worker HANYA di build produksi.
+  // Dev tak perlu SW (memicu cache mengganggu HMR); kegagalan
+  // registrasi tidak memblokir aplikasi.
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
+      /* offline shell bersifat bonus — app tetap jalan tanpanya */
+    })
+  }
+
   void import('@/App')
     .then(({ default: App }) => {
       createRoot(container).render(
